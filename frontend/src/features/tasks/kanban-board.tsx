@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { PriorityBadge } from '../../components/ui/badge';
+import { TagBadge } from '../../components/ui/tag-badge';
 import { Task, TaskPriority, TaskStatus } from '../../types';
 
 export interface KanbanBoardProps {
@@ -203,6 +204,15 @@ export function KanbanBoard({
                         <p className="text-xs text-gray-500 mt-1.5 line-clamp-2 leading-relaxed">
                           {task.description}
                         </p>
+                      )}
+
+                      {/* Tag Badges */}
+                      {task.tags && task.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-2">
+                          {task.tags.map((tag) => (
+                            <TagBadge key={tag.id} tag={tag} />
+                          ))}
+                        </div>
                       )}
 
                       <div className="flex items-center justify-between pt-3 mt-3 border-t border-gray-100 text-xs">

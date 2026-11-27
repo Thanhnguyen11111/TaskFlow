@@ -1,13 +1,16 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Modal } from '../../components/ui/modal';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
-import { Task, TaskPriority, TaskStatus } from '../../types';
+import { Tag, Task, TaskPriority, TaskStatus } from '../../types';
+import { tagService, CreateTagPayload } from '../../services/tag.service';
+import { TagBadge } from '../../components/ui/tag-badge';
+import { Plus, Tags } from 'lucide-react';
 
 const taskSchema = z.object({
   title: z
@@ -25,11 +28,17 @@ type TaskFormData = z.infer<typeof taskSchema>;
 export interface TaskModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: TaskFormData) => Promise<void>;
+  onSubmit: (data: TaskFormData & { tagIds?: string[] }) => Promise<void>;
   task?: Task | null;
   initialStatus?: TaskStatus;
   isLoading?: boolean;
 }
+
+const DEFAULT_COLORS = [
+  '#6366f1', '#8b5cf6', '#ec4899', '#ef4444',
+  '#f97316', '#eab308', '#22c55e', '#14b8a6',
+  '#3b82f6', '#64748b',
+];
 
 export function TaskModal({
   isOpen,
@@ -40,6 +49,14 @@ export function TaskModal({
   isLoading = false,
 }: TaskModalProps) {
   const isEditing = !!task;
+
+  // Tag states
+  const [allTags, setAllTags] = useState<Tag[]>([]);
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [newTagName, setNewTagName] = useState('');
+  const [newTagColor, setNewTagColor] = useState('#6366f1');
+  const [isCreatingTag, setIsCreatingTag] = useState(false);
+  const [isTagsExpanded, setIsTagsExpanded] = useState(false);
 
   const {
     register,
@@ -57,6 +74,13 @@ export function TaskModal({
     },
   });
 
+  // Fetch tags when modal opens
+  useEffect(() => {
+    if (isOpen) {
+      tagService.getTags().then(setAllTags).catch(() => {});
+    }
+  }, [isOpen]);
+
   useEffect(() => {
     if (task) {
       reset({
@@ -66,6 +90,7 @@ export function TaskModal({
         priority: task.priority,
         dueDate: task.dueDate ? task.dueDate.split('T')[0] : '',
       });
+      setSelectedTagIds(task.tags?.map((t) => t.id) ?? []);
     } else {
       reset({
         title: '',
@@ -74,13 +99,41 @@ export function TaskModal({
         priority: 'MEDIUM',
         dueDate: '',
       });
+      setSelectedTagIds([]);
     }
+    setNewTagName('');
+    setIsTagsExpanded(false);
   }, [task, initialStatus, reset, isOpen]);
+
+  const toggleTag = (tagId: string) => {
+    setSelectedTagIds((prev) =>
+      prev.includes(tagId) ? prev.filter((id) => id !== tagId) : [...prev, tagId],
+    );
+  };
+
+  const handleAddTag = async () => {
+    if (!newTagName.trim()) return;
+    setIsCreatingTag(true);
+    try {
+      const created = await tagService.createTag({
+        name: newTagName.trim(),
+        color: newTagColor,
+      });
+      setAllTags((prev) => [...prev, created]);
+      setSelectedTagIds((prev) => [...prev, created.id]);
+      setNewTagName('');
+    } catch {
+      // tag already exists or server error — silently ignore
+    } finally {
+      setIsCreatingTag(false);
+    }
+  };
 
   const handleFormSubmit = async (data: TaskFormData) => {
     await onSubmit({
       ...data,
       dueDate: data.dueDate ? new Date(data.dueDate).toISOString() : undefined,
+      tagIds: selectedTagIds,
     });
   };
 
@@ -153,6 +206,134 @@ export function TaskModal({
             error={errors.dueDate?.message}
             {...register('dueDate')}
           />
+        </div>
+
+        {/* Tags Section */}
+        <div>
+          <button
+            type="button"
+            onClick={() => setIsTagsExpanded((v) => !v)}
+            className="flex items-center gap-2 text-sm font-medium text-gray-700 hover:text-indigo-600 transition-colors mb-2"
+          >
+            <Tags className="w-4 h-4" />
+            Tags
+            {selectedTagIds.length > 0 && (
+              <span className="ml-1 text-xs font-semibold bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded-full">
+                {selectedTagIds.length}
+              </span>
+            )}
+            <span className="text-xs text-gray-400 ml-auto">
+              {isTagsExpanded ? '▲' : '▼'}
+            </span>
+          </button>
+
+          {/* Selected tags preview (always visible) */}
+          {selectedTagIds.length > 0 && !isTagsExpanded && (
+            <div className="flex flex-wrap gap-1 mb-2">
+              {allTags
+                .filter((t) => selectedTagIds.includes(t.id))
+                .map((tag) => (
+                  <TagBadge
+                    key={tag.id}
+                    tag={tag}
+                    onRemove={(id) =>
+                      setSelectedTagIds((prev) => prev.filter((x) => x !== id))
+                    }
+                  />
+                ))}
+            </div>
+          )}
+
+          {isTagsExpanded && (
+            <div className="border border-gray-200 rounded-lg p-3 space-y-3 bg-gray-50">
+              {/* Existing tags list */}
+              {allTags.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {allTags.map((tag) => {
+                    const isSelected = selectedTagIds.includes(tag.id);
+                    return (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        onClick={() => toggleTag(tag.id)}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border transition-all ${
+                          isSelected
+                            ? 'ring-2 ring-offset-1 opacity-100'
+                            : 'opacity-60 hover:opacity-100'
+                        }`}
+                        style={{
+                          backgroundColor: `${tag.color}18`,
+                          borderColor: isSelected ? tag.color : `${tag.color}50`,
+                          color: tag.color,
+                        }}
+                      >
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: tag.color }}
+                        />
+                        {tag.name}
+                        {isSelected && (
+                          <span className="ml-0.5 font-bold">✓</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-gray-400">
+                  No tags yet. Create one below.
+                </p>
+              )}
+
+              {/* Create new tag inline form */}
+              <div className="border-t border-gray-200 pt-2">
+                <p className="text-xs text-gray-500 font-medium mb-2">
+                  Create new tag
+                </p>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={newTagName}
+                    onChange={(e) => setNewTagName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddTag();
+                      }
+                    }}
+                    placeholder="Tag name..."
+                    maxLength={50}
+                    className="flex-1 px-2.5 py-1.5 text-xs border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                  />
+                  {/* Color swatches */}
+                  <div className="flex items-center gap-1">
+                    {DEFAULT_COLORS.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setNewTagColor(c)}
+                        className={`w-4 h-4 rounded-full border-2 transition-transform hover:scale-110 ${
+                          newTagColor === c
+                            ? 'border-gray-700 scale-110'
+                            : 'border-transparent'
+                        }`}
+                        style={{ backgroundColor: c }}
+                        title={c}
+                      />
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddTag}
+                    disabled={!newTagName.trim() || isCreatingTag}
+                    className="p-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">

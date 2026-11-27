@@ -35,6 +35,10 @@ export class QueryTaskDto {
   priority?: TaskPriority;
 
   @IsOptional()
+  @IsString()
+  tagId?: string;
+
+  @IsOptional()
   @IsIn(['createdAt', 'dueDate', 'title', 'priority', 'status'])
   sortBy: string = 'createdAt';
 

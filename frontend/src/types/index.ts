@@ -9,6 +9,16 @@ export interface User {
   updatedAt?: string;
 }
 
+export interface Tag {
+  id: string;
+  name: string;
+  color: string;
+  userId: string;
+  createdAt?: string;
+  updatedAt?: string;
+  _count?: { tasks: number };
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -17,6 +27,7 @@ export interface Task {
   priority: TaskPriority;
   dueDate: string | null;
   userId: string;
+  tags?: Tag[];
   createdAt: string;
   updatedAt: string;
 }
@@ -50,6 +61,7 @@ export interface QueryTaskParams {
   search?: string;
   status?: TaskStatus | '';
   priority?: TaskPriority | '';
+  tagId?: string;
   sortBy?: 'createdAt' | 'dueDate' | 'title' | 'priority' | 'status';
   sortOrder?: 'asc' | 'desc';
 }
@@ -60,6 +72,7 @@ export interface CreateTaskInput {
   status?: TaskStatus;
   priority?: TaskPriority;
   dueDate?: string;
+  tagIds?: string[];
 }
 
 export interface UpdateTaskInput {
@@ -68,4 +81,5 @@ export interface UpdateTaskInput {
   status?: TaskStatus;
   priority?: TaskPriority;
   dueDate?: string | null;
+  tagIds?: string[];
 }

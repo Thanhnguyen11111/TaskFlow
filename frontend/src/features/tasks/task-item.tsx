@@ -3,6 +3,7 @@
 import React from 'react';
 import { Calendar, CheckCircle2, Clock, MoreVertical, Edit2, Trash2, Eye } from 'lucide-react';
 import { PriorityBadge, StatusBadge } from '../../components/ui/badge';
+import { TagBadge } from '../../components/ui/tag-badge';
 import { Task, TaskStatus } from '../../types';
 
 export interface TaskItemProps {
@@ -52,6 +53,13 @@ export function TaskItem({
           <p className="text-xs text-gray-500 mt-1 line-clamp-1">
             {task.description}
           </p>
+        )}
+        {task.tags && task.tags.length > 0 && (
+          <div className="flex flex-wrap gap-1 mt-1.5">
+            {task.tags.map((tag) => (
+              <TagBadge key={tag.id} tag={tag} />
+            ))}
+          </div>
         )}
       </div>
 

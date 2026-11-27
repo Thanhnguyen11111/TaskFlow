@@ -5,6 +5,7 @@ import { Calendar, Clock, Edit2, Trash2 } from 'lucide-react';
 import { Modal } from '../../components/ui/modal';
 import { Button } from '../../components/ui/button';
 import { PriorityBadge, StatusBadge } from '../../components/ui/badge';
+import { TagBadge } from '../../components/ui/tag-badge';
 import { Task } from '../../types';
 
 export interface TaskDetailModalProps {
@@ -39,12 +40,7 @@ export function TaskDetailModal({
     new Date(task.dueDate) < new Date();
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      title="Task Details"
-      maxWidth="md"
-    >
+    <Modal isOpen={isOpen} onClose={onClose} title="Task Details" maxWidth="md">
       <div className="space-y-5">
         <div>
           <div className="flex items-center gap-2 mb-2">
@@ -70,17 +66,33 @@ export function TaskDetailModal({
           </p>
         </div>
 
+        {/* Tags */}
+        {task.tags && task.tags.length > 0 && (
+          <div>
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1.5">
+              Tags
+            </h4>
+            <div className="flex flex-wrap gap-1.5">
+              {task.tags.map((tag) => (
+                <TagBadge key={tag.id} tag={tag} />
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-2 gap-4 text-xs text-gray-500 pt-2 border-t border-gray-100">
           <div className="flex items-center gap-2">
             <Calendar className="w-4 h-4 text-gray-400 shrink-0" />
             <span>
-              <strong className="text-gray-700">Due:</strong> {formatDate(task.dueDate)}
+              <strong className="text-gray-700">Due:</strong>{' '}
+              {formatDate(task.dueDate)}
             </span>
           </div>
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-gray-400 shrink-0" />
             <span>
-              <strong className="text-gray-700">Created:</strong> {formatDate(task.createdAt)}
+              <strong className="text-gray-700">Created:</strong>{' '}
+              {formatDate(task.createdAt)}
             </span>
           </div>
         </div>

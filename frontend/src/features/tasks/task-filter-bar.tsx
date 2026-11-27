@@ -2,18 +2,20 @@
 
 import React from 'react';
 import { Search, RotateCcw } from 'lucide-react';
-import { QueryTaskParams, TaskPriority, TaskStatus } from '../../types';
+import { QueryTaskParams, Tag, TaskPriority, TaskStatus } from '../../types';
 
 export interface TaskFilterBarProps {
   filters: QueryTaskParams;
   onFilterChange: (newFilters: Partial<QueryTaskParams>) => void;
   onReset: () => void;
+  tags?: Tag[];
 }
 
 export function TaskFilterBar({
   filters,
   onFilterChange,
   onReset,
+  tags = [],
 }: TaskFilterBarProps) {
   return (
     <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm space-y-3">
@@ -67,6 +69,26 @@ export function TaskFilterBar({
             <option value="HIGH">High</option>
           </select>
         </div>
+
+        {/* Tag Filter */}
+        {tags.length > 0 && (
+          <div className="w-full md:w-44">
+            <select
+              value={filters.tagId || ''}
+              onChange={(e) =>
+                onFilterChange({ tagId: e.target.value || undefined, page: 1 })
+              }
+              className="w-full px-3 py-2 text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
+            >
+              <option value="">All Tags</option>
+              {tags.map((tag) => (
+                <option key={tag.id} value={tag.id}>
+                  • {tag.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* Sort By */}
         <div className="w-full md:w-48">

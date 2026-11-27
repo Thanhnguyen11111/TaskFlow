@@ -11,9 +11,11 @@ import {
   LayoutGrid,
 } from 'lucide-react';
 import { taskService } from '../../services/task.service';
+import { tagService } from '../../services/tag.service';
 import {
   CreateTaskInput,
   QueryTaskParams,
+  Tag,
   Task,
   TaskListResponse,
   TaskStatus,
@@ -44,6 +46,7 @@ export function TasksView({
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [createInitialStatus, setCreateInitialStatus] = useState<TaskStatus>('TODO');
+  const [userTags, setUserTags] = useState<Tag[]>([]);
 
   const [filters, setFilters] = useState<QueryTaskParams>({
     page: 1,
@@ -51,6 +54,7 @@ export function TasksView({
     search: '',
     status: '',
     priority: '',
+    tagId: '',
     sortBy: 'createdAt',
     sortOrder: 'desc',
   });
@@ -62,6 +66,11 @@ export function TasksView({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   const toast = useToast();
+
+  // Fetch user tags on mount
+  useEffect(() => {
+    tagService.getTags().then(setUserTags).catch(() => {});
+  }, []);
 
   const fetchTasks = useCallback(async () => {
     try {
@@ -99,6 +108,7 @@ export function TasksView({
       search: '',
       status: '',
       priority: '',
+      tagId: '',
       sortBy: 'createdAt',
       sortOrder: 'desc',
     });
@@ -112,6 +122,7 @@ export function TasksView({
       toast.success('Task created successfully!');
       setIsCreateOpen(false);
       setCreateInitialStatus('TODO');
+      tagService.getTags().then(setUserTags).catch(() => {});
       fetchTasks();
     } catch (error) {
       toast.error(getErrorMessage(error));
@@ -128,6 +139,7 @@ export function TasksView({
       await taskService.updateTask(editingTask.id, data as UpdateTaskInput);
       toast.success('Task updated successfully!');
       setEditingTask(null);
+      tagService.getTags().then(setUserTags).catch(() => {});
       fetchTasks();
     } catch (error) {
       toast.error(getErrorMessage(error));
@@ -245,6 +257,7 @@ export function TasksView({
         filters={filters}
         onFilterChange={handleFilterChange}
         onReset={handleResetFilters}
+        tags={userTags}
       />
 
       {/* Main Task View: Kanban vs List */}

@@ -1,4 +1,5 @@
 import {
+  IsArray,
   IsEnum,
   IsISO8601,
   IsNotEmpty,
@@ -33,4 +34,9 @@ export class CreateTaskDto {
   @IsOptional()
   @IsISO8601({}, { message: 'Due date must be a valid ISO 8601 date string' })
   dueDate?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tagIds?: string[];
 }
