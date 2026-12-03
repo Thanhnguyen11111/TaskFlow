@@ -1,44 +1,73 @@
-import axios, { AxiosError } from 'axios';
+import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
-// Request Interceptor: Attach JWT Token
-apiClient.interceptors.request.use(
-  (config) => {
-    if (typeof window !== 'undefined') {
-      const token = localStorage.getItem('taskflow_token');
-      if (token && config.headers) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-    }
-    return config;
-  },
-  (error) => Promise.reject(error),
-);
+interface RetryableRequestConfig extends InternalAxiosRequestConfig {
+  _retry?: boolean;
+}
 
-// Response Interceptor: Handle 401 Unauthorized
+let refreshPromise: Promise<void> | null = null;
+
+function isAuthEndpoint(url?: string): boolean {
+  if (!url) return false;
+  return (
+    url.includes('/auth/login') ||
+    url.includes('/auth/register') ||
+    url.includes('/auth/refresh') ||
+    url.includes('/auth/logout')
+  );
+}
+
+// Response Interceptor: Handle 401 Unauthorized with Refresh Token Rotation
 apiClient.interceptors.response.use(
   (response) => response,
-  (error: AxiosError<{ message?: string | string[]; error?: string }>) => {
-    if (error.response?.status === 401) {
-      if (typeof window !== 'undefined') {
-        const isAuthPage =
-          window.location.pathname.includes('/login') ||
-          window.location.pathname.includes('/register');
-        if (!isAuthPage) {
-          localStorage.removeItem('taskflow_token');
-          localStorage.removeItem('taskflow_user');
-          window.location.href = '/login';
+  async (error: AxiosError<{ message?: string | string[]; error?: string }>) => {
+    const originalRequest = error.config as RetryableRequestConfig | undefined;
+
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest._retry &&
+      !isAuthEndpoint(originalRequest.url)
+    ) {
+      originalRequest._retry = true;
+
+      try {
+        if (!refreshPromise) {
+          refreshPromise = apiClient
+            .post('/auth/refresh')
+            .then(() => undefined)
+            .finally(() => {
+              refreshPromise = null;
+            });
         }
+
+        await refreshPromise;
+        return apiClient(originalRequest);
+      } catch (refreshError) {
+        if (typeof window !== 'undefined') {
+          const path = window.location.pathname;
+          const isPublicPage =
+            path === '/' ||
+            path.includes('/login') ||
+            path.includes('/register');
+          if (!isPublicPage) {
+            window.location.href = '/login';
+          }
+        }
+        return Promise.reject(refreshError);
       }
     }
+
     return Promise.reject(error);
   },
 );

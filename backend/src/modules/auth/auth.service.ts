@@ -1,23 +1,41 @@
 import {
   ConflictException,
   Injectable,
-  InternalServerErrorException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
+import * as crypto from 'crypto';
 import { UsersService } from '../users/users.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { JwtPayload } from './strategies/jwt.strategy';
+
+export interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+}
+
+export interface AuthResult {
+  user: {
+    id: string;
+    email: string;
+    name: string;
+  };
+  accessToken: string;
+  refreshToken: string;
+}
 
 @Injectable()
 export class AuthService {
   constructor(
     private usersService: UsersService,
     private jwtService: JwtService,
+    private configService: ConfigService,
   ) {}
 
-  async register(registerDto: RegisterDto) {
+  async register(registerDto: RegisterDto): Promise<AuthResult> {
     const existingUser = await this.usersService.findByEmail(registerDto.email);
     if (existingUser) {
       throw new ConflictException('An account with this email already exists');
@@ -32,7 +50,7 @@ export class AuthService {
       name: registerDto.name.trim(),
     });
 
-    const token = this.generateToken(user.id, user.email, user.name);
+    const tokens = await this.issueAndStoreTokens(user.id, user.email, user.name);
 
     return {
       user: {
@@ -40,11 +58,11 @@ export class AuthService {
         email: user.email,
         name: user.name,
       },
-      token,
+      ...tokens,
     };
   }
 
-  async login(loginDto: LoginDto) {
+  async login(loginDto: LoginDto): Promise<AuthResult> {
     const user = await this.usersService.findByEmail(
       loginDto.email.toLowerCase().trim(),
     );
@@ -60,7 +78,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const token = this.generateToken(user.id, user.email, user.name);
+    const tokens = await this.issueAndStoreTokens(user.id, user.email, user.name);
 
     return {
       user: {
@@ -68,8 +86,56 @@ export class AuthService {
         email: user.email,
         name: user.name,
       },
-      token,
+      ...tokens,
     };
+  }
+
+  async refreshTokens(refreshToken: string): Promise<AuthResult> {
+    if (!refreshToken) {
+      throw new UnauthorizedException('Refresh token is missing');
+    }
+
+    let payload: JwtPayload;
+    try {
+      payload = await this.jwtService.verifyAsync<JwtPayload>(refreshToken, {
+        secret: this.getRefreshSecret(),
+      });
+    } catch {
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
+
+    const user = await this.usersService.findByIdRaw(payload.sub);
+    if (!user || !user.hashedRefreshToken) {
+      throw new UnauthorizedException('Refresh token has been revoked');
+    }
+
+    const incomingHash = this.hashToken(refreshToken);
+    const storedHashBuf = Buffer.from(user.hashedRefreshToken, 'hex');
+    const incomingHashBuf = Buffer.from(incomingHash, 'hex');
+
+    if (
+      storedHashBuf.length !== incomingHashBuf.length ||
+      !crypto.timingSafeEqual(storedHashBuf, incomingHashBuf)
+    ) {
+      // Token reuse detected — revoke active session
+      await this.usersService.updateRefreshToken(user.id, null);
+      throw new UnauthorizedException('Refresh token reuse detected');
+    }
+
+    const tokens = await this.issueAndStoreTokens(user.id, user.email, user.name);
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+      },
+      ...tokens,
+    };
+  }
+
+  async logout(userId: string): Promise<void> {
+    await this.usersService.updateRefreshToken(userId, null);
   }
 
   async getProfile(userId: string) {
@@ -80,8 +146,44 @@ export class AuthService {
     return user;
   }
 
-  private generateToken(userId: string, email: string, name: string): string {
-    const payload = { sub: userId, email, name };
-    return this.jwtService.sign(payload);
+  private async issueAndStoreTokens(
+    userId: string,
+    email: string,
+    name: string,
+  ): Promise<AuthTokens> {
+    const payload: JwtPayload = { sub: userId, email, name };
+
+    const [accessToken, refreshToken] = await Promise.all([
+      this.jwtService.signAsync(payload, {
+        secret:
+          this.configService.get<string>('JWT_SECRET') ||
+          'taskflow_secret_key_fallback',
+        expiresIn:
+          this.configService.get<string>('JWT_ACCESS_EXPIRES_IN') || '15m',
+      }),
+      this.jwtService.signAsync(payload, {
+        secret: this.getRefreshSecret(),
+        expiresIn:
+          this.configService.get<string>('JWT_REFRESH_EXPIRES_IN') || '7d',
+      }),
+    ]);
+
+    await this.usersService.updateRefreshToken(
+      userId,
+      this.hashToken(refreshToken),
+    );
+
+    return { accessToken, refreshToken };
+  }
+
+  private getRefreshSecret(): string {
+    return (
+      this.configService.get<string>('JWT_REFRESH_SECRET') ||
+      'taskflow_refresh_secret_key_fallback'
+    );
+  }
+
+  private hashToken(token: string): string {
+    return crypto.createHash('sha256').update(token).digest('hex');
   }
 }

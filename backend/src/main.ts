@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import * as cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
@@ -9,6 +10,8 @@ async function bootstrap() {
   const configService = app.get(ConfigService);
   const port = configService.get<number>('PORT') || 5000;
   const corsOrigin = configService.get<string>('CORS_ORIGIN') || 'http://localhost:3000';
+
+  app.use(cookieParser());
 
   // Global prefix for all REST endpoints
   app.setGlobalPrefix('api');

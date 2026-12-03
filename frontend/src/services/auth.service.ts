@@ -3,7 +3,6 @@ import { User } from '../types';
 
 export interface AuthResponse {
   user: User;
-  token: string;
 }
 
 export interface RegisterPayload {
@@ -26,6 +25,15 @@ export const authService = {
   async login(payload: LoginPayload): Promise<AuthResponse> {
     const res = await apiClient.post<AuthResponse>('/auth/login', payload);
     return res.data;
+  },
+
+  async refresh(): Promise<AuthResponse> {
+    const res = await apiClient.post<AuthResponse>('/auth/refresh');
+    return res.data;
+  },
+
+  async logout(): Promise<void> {
+    await apiClient.post('/auth/logout');
   },
 
   async getProfile(): Promise<User> {
