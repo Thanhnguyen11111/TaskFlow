@@ -18,17 +18,17 @@ export function TaskFilterBar({
   tags = [],
 }: TaskFilterBarProps) {
   return (
-    <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm space-y-3">
+    <div className="bg-white p-4 rounded-xl border border-teal-200/80 space-y-3">
       <div className="flex flex-col md:flex-row gap-3">
         {/* Search Input */}
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Search tasks by title..."
             value={filters.search || ''}
             onChange={(e) => onFilterChange({ search: e.target.value, page: 1 })}
-            className="w-full pl-10 pr-4 py-2 text-sm text-gray-900 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all"
+            className="w-full pl-10 pr-4 py-2 text-sm text-slate-900 bg-[#F0FDFA]/50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0D9488] focus:bg-white transition-colors duration-150"
           />
         </div>
 

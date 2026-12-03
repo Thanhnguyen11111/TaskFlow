@@ -37,21 +37,21 @@ const COLUMNS: ColumnConfig[] = [
     title: 'To Do',
     badgeBg: 'bg-slate-100 text-slate-700 border-slate-200',
     badgeText: 'text-slate-600',
-    borderHover: 'border-indigo-400 bg-indigo-50/30',
+    borderHover: 'border-[#0D9488] bg-[#F0FDFA]',
   },
   {
     status: 'IN_PROGRESS',
     title: 'In Progress',
     badgeBg: 'bg-amber-50 text-amber-700 border-amber-200',
     badgeText: 'text-amber-600',
-    borderHover: 'border-amber-400 bg-amber-50/30',
+    borderHover: 'border-amber-500 bg-amber-50/40',
   },
   {
     status: 'DONE',
     title: 'Done',
     badgeBg: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     badgeText: 'text-emerald-600',
-    borderHover: 'border-emerald-400 bg-emerald-50/30',
+    borderHover: 'border-emerald-500 bg-emerald-50/40',
   },
 ];
 
@@ -127,10 +127,10 @@ export function KanbanBoard({
             onDragOver={(e) => handleDragOver(e, col.status)}
             onDragLeave={(e) => handleDragLeave(e, col.status)}
             onDrop={(e) => handleDrop(e, col.status)}
-            className={`flex flex-col rounded-xl border bg-slate-100/60 transition-all duration-200 min-h-[500px] ${
+            className={`flex flex-col rounded-xl border bg-[#E8F1F4]/60 transition-colors duration-150 min-h-[500px] ${
               isColumnActive
-                ? `${col.borderHover} ring-2 ring-indigo-400 ring-offset-2 border-dashed`
-                : 'border-slate-200'
+                ? `${col.borderHover} ring-2 ring-[#0D9488] ring-offset-2 border-dashed`
+                : 'border-teal-200/80'
             }`}
           >
             {/* Column Header */}
@@ -182,10 +182,10 @@ export function KanbanBoard({
                       draggable
                       onDragStart={(e) => handleDragStart(e, task.id)}
                       onDragEnd={handleDragEnd}
-                      className={`group bg-white rounded-lg border border-gray-200 p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing select-none ${
+                      className={`group bg-white rounded-lg border p-3.5 transition-colors duration-150 cursor-grab active:cursor-grabbing select-none ${
                         isBeingDragged
-                          ? 'opacity-40 scale-95 border-dashed border-indigo-400'
-                          : 'opacity-100'
+                          ? 'opacity-40 scale-95 border-dashed border-[#0D9488]'
+                          : 'opacity-100 border-teal-200/70 hover:border-[#0D9488]'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2 mb-2">
@@ -195,7 +195,7 @@ export function KanbanBoard({
 
                       <h4
                         onClick={() => onView(task)}
-                        className="text-sm font-semibold text-gray-900 leading-snug hover:text-indigo-600 transition-colors cursor-pointer line-clamp-2"
+                        className="text-sm font-bold text-[#134E4A] leading-snug hover:text-[#0D9488] transition-colors duration-150 cursor-pointer line-clamp-2"
                       >
                         {task.title}
                       </h4>

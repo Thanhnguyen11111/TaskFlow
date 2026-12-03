@@ -2,9 +2,41 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --color-primary: #0D9488;
+  --color-primary-hover: #0F766E;
+  --color-secondary: #14B8A6;
+  --color-accent: #EA580C;
+  --color-accent-hover: #C2410C;
+  --color-background: #F0FDFA;
+  --color-foreground: #134E4A;
+  --color-card: #FFFFFF;
+  --color-muted: #E8F1F4;
+  --color-muted-foreground: #475569;
+  --color-border: #CCFBF1;
+  --color-destructive: #DC2626;
+}
+
 @layer base {
   body {
-    @apply bg-slate-50 text-slate-900 antialiased;
+    @apply bg-[#F0FDFA] text-slate-900 antialiased;
     font-feature-settings: "rlig" 1, "calt" 1;
+  }
+
+  button,
+  a,
+  select,
+  [role="button"] {
+    @apply cursor-pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

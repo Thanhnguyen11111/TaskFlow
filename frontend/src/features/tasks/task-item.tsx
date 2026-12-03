@@ -34,19 +34,19 @@ export function TaskItem({
     : null;
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm hover:shadow-md transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-4 group">
+    <div className="bg-white rounded-xl border border-teal-200/80 hover:border-[#0D9488] p-4 transition-colors duration-150 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 group">
       {/* Title & Description */}
       <div className="flex-1 min-w-0 cursor-pointer" onClick={() => onView(task)}>
         <div className="flex items-center gap-2 mb-1.5 flex-wrap">
           <StatusBadge status={task.status} />
           <PriorityBadge priority={task.priority} />
           {isOverdue && (
-            <span className="text-xs font-semibold px-2 py-0.5 rounded bg-rose-100 text-rose-700">
+            <span className="text-xs font-semibold px-2 py-0.5 rounded bg-orange-100 text-[#EA580C]">
               Overdue
             </span>
           )}
         </div>
-        <h4 className="text-base font-semibold text-gray-900 group-hover:text-indigo-600 transition-colors truncate">
+        <h4 className="text-base font-bold text-[#134E4A] group-hover:text-[#0D9488] transition-colors duration-150 truncate">
           {task.title}
         </h4>
         {task.description && (

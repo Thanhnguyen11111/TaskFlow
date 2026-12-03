@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react';
 
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'danger' | 'outline' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'accent' | 'danger' | 'outline' | 'ghost';
   size?: 'sm' | 'md' | 'lg';
   isLoading?: boolean;
 }
@@ -22,7 +22,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     ref,
   ) => {
     const baseStyles =
-      'inline-flex items-center justify-center font-medium rounded-lg transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed';
+      'inline-flex items-center justify-center font-semibold rounded-lg transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
 
     const sizeStyles = {
       sm: 'px-3 py-1.5 text-xs',
@@ -32,15 +32,17 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 
     const variantStyles = {
       primary:
-        'bg-indigo-600 text-white hover:bg-indigo-700 focus:ring-indigo-500 shadow-sm',
+        'bg-[#0D9488] text-white hover:bg-[#0F766E] focus-visible:ring-[#0D9488]',
       secondary:
-        'bg-gray-100 text-gray-900 hover:bg-gray-200 focus:ring-gray-400',
+        'bg-[#E8F1F4] text-[#134E4A] hover:bg-[#CCFBF1] focus-visible:ring-[#0D9488]',
+      accent:
+        'bg-[#EA580C] text-white hover:bg-[#C2410C] focus-visible:ring-[#EA580C]',
       danger:
-        'bg-rose-600 text-white hover:bg-rose-700 focus:ring-rose-500 shadow-sm',
+        'bg-[#DC2626] text-white hover:bg-red-700 focus-visible:ring-[#DC2626]',
       outline:
-        'border border-gray-300 text-gray-700 bg-white hover:bg-gray-50 focus:ring-indigo-500',
+        'border border-slate-300 text-slate-700 bg-white hover:bg-[#F0FDFA] hover:border-[#0D9488] hover:text-[#134E4A] focus-visible:ring-[#0D9488]',
       ghost:
-        'text-gray-600 hover:text-gray-900 hover:bg-gray-100 focus:ring-gray-300',
+        'text-slate-600 hover:text-[#134E4A] hover:bg-[#F0FDFA] focus-visible:ring-[#0D9488]',
     };
 
     return (

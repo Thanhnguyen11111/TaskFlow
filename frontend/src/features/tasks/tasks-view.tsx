@@ -204,23 +204,23 @@ export function TasksView({
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900">
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#134E4A]">
             Tasks Management
           </h1>
-          <p className="text-sm text-gray-500 mt-1">
+          <p className="text-sm text-slate-600 mt-1">
             Create, track, filter, and organize all your personal and team tasks.
           </p>
         </div>
 
         <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
           {/* View Mode Switcher (List vs Kanban Board) */}
-          <div className="flex items-center bg-gray-100 p-1 rounded-lg border border-gray-200">
+          <div className="flex items-center bg-[#E8F1F4] p-1 rounded-lg border border-teal-200">
             <button
               onClick={() => handleViewModeChange('list')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors duration-150 ${
                 viewMode === 'list'
-                  ? 'bg-white text-gray-900 shadow-sm'
-                  : 'text-gray-500 hover:text-gray-900'
+                  ? 'bg-white text-[#134E4A]'
+                  : 'text-slate-600 hover:text-[#134E4A]'
               }`}
             >
               <List className="w-3.5 h-3.5" />
@@ -228,10 +228,10 @@ export function TasksView({
             </button>
             <button
               onClick={() => handleViewModeChange('board')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors duration-150 ${
                 viewMode === 'board'
-                  ? 'bg-white text-indigo-700 shadow-sm'
-                  : 'text-gray-500 hover:text-gray-900'
+                  ? 'bg-white text-[#0D9488]'
+                  : 'text-slate-600 hover:text-[#134E4A]'
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
@@ -240,7 +240,7 @@ export function TasksView({
           </div>
 
           <Button
-            variant="primary"
+            variant="accent"
             onClick={() => {
               setCreateInitialStatus('TODO');
               setIsCreateOpen(true);

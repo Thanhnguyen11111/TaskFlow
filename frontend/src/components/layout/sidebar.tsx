@@ -1,11 +1,15 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/navigation';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { LayoutDashboard, CheckSquare, PlusCircle } from 'lucide-react';
 
-export function Sidebar({ onOpenCreateModal }: { onOpenCreateModal?: () => void }) {
+export function Sidebar({
+  onOpenCreateModal,
+}: {
+  onOpenCreateModal?: () => void;
+}) {
   const pathname = usePathname();
 
   const navItems = [
@@ -22,12 +26,12 @@ export function Sidebar({ onOpenCreateModal }: { onOpenCreateModal?: () => void 
   ];
 
   return (
-    <aside className="w-64 bg-white border-r border-gray-200 hidden md:flex flex-col h-[calc(100vh-4rem)] sticky top-16">
+    <aside className="w-64 bg-white border-r border-teal-100 hidden md:flex flex-col h-[calc(100vh-4rem)] sticky top-16">
       <div className="p-4">
         {onOpenCreateModal && (
           <button
             onClick={onOpenCreateModal}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-[#EA580C] hover:bg-[#C2410C] text-white text-sm font-semibold rounded-lg transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] focus-visible:ring-offset-2"
           >
             <PlusCircle className="w-4 h-4" />
             New Task
@@ -40,25 +44,29 @@ export function Sidebar({ onOpenCreateModal }: { onOpenCreateModal?: () => void 
           const isActive = pathname === item.href;
           const Icon = item.icon;
           return (
-            <a
+            <Link
               key={item.href}
               href={item.href}
-              className={`flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+              className={`flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-semibold transition-colors duration-150 border-l-2 ${
                 isActive
-                  ? 'bg-indigo-50 text-indigo-700'
-                  : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+                  ? 'bg-[#F0FDFA] text-[#0F766E] border-[#0D9488]'
+                  : 'text-slate-600 border-transparent hover:text-[#134E4A] hover:bg-slate-50'
               }`}
             >
-              <Icon className={`w-5 h-5 ${isActive ? 'text-indigo-600' : 'text-gray-400'}`} />
+              <Icon
+                className={`w-5 h-5 ${
+                  isActive ? 'text-[#0D9488]' : 'text-slate-400'
+                }`}
+              />
               {item.label}
-            </a>
+            </Link>
           );
         })}
       </nav>
 
-      <div className="p-4 border-t border-gray-100 text-xs text-gray-400">
-        <p className="font-semibold text-gray-600">TaskFlow v1.0.0</p>
-        <p className="mt-0.5">Full-Stack Portfolio Project</p>
+      <div className="p-4 border-t border-teal-100 text-xs text-slate-500">
+        <p className="font-semibold text-[#134E4A]">TaskFlow Workspace</p>
+        <p className="mt-0.5 text-slate-400">Flat Design · UI UX Pro Max</p>
       </div>
     </aside>
   );
