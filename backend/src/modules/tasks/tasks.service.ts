@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -15,6 +16,10 @@ export class TasksService {
 
   async create(userId: string, createTaskDto: CreateTaskDto) {
     const { tagIds, ...data } = createTaskDto;
+
+    if (tagIds && tagIds.length > 0) {
+      await this.validateUserTags(userId, tagIds);
+    }
 
     return this.prisma.task.create({
       data: {
@@ -136,6 +141,9 @@ export class TasksService {
       data.dueDate = updateFields.dueDate ? new Date(updateFields.dueDate) : null;
     }
     if (tagIds !== undefined) {
+      if (tagIds.length > 0) {
+        await this.validateUserTags(userId, tagIds);
+      }
       data.tags = {
         set: tagIds.map((tagId) => ({ id: tagId })),
       };
@@ -175,5 +183,24 @@ export class TasksService {
       message: 'Task deleted successfully',
       id,
     };
+  }
+
+  private async validateUserTags(
+    userId: string,
+    tagIds: string[],
+  ): Promise<void> {
+    const uniqueTagIds = [...new Set(tagIds)];
+    const validCount = await this.prisma.tag.count({
+      where: {
+        id: { in: uniqueTagIds },
+        userId,
+      },
+    });
+
+    if (validCount !== uniqueTagIds.length) {
+      throw new BadRequestException(
+        'One or more tags do not exist or do not belong to you',
+      );
+    }
   }
 }
