@@ -19,6 +19,16 @@ export interface Tag {
   _count?: { tasks: number };
 }
 
+export interface Subtask {
+  id: string;
+  title: string;
+  isCompleted: boolean;
+  position: number;
+  taskId: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -28,6 +38,7 @@ export interface Task {
   dueDate: string | null;
   userId: string;
   tags?: Tag[];
+  subtasks?: Subtask[];
   createdAt: string;
   updatedAt: string;
 }

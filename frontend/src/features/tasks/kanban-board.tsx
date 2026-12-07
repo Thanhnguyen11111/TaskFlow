@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import {
   Calendar,
-  Clock,
+  CheckSquare,
   Edit2,
   Eye,
   GripVertical,
@@ -35,23 +35,23 @@ const COLUMNS: ColumnConfig[] = [
   {
     status: 'TODO',
     title: 'To Do',
-    badgeBg: 'bg-slate-100 text-slate-700 border-slate-200',
-    badgeText: 'text-slate-600',
-    borderHover: 'border-[#0D9488] bg-[#F0FDFA]',
+    badgeBg: 'bg-[var(--surface-2)] text-[var(--ink)] border-[var(--edge-strong)]',
+    badgeText: 'text-[var(--ink-2)]',
+    borderHover: 'border-[var(--yellow)] bg-[var(--yellow)]/10',
   },
   {
     status: 'IN_PROGRESS',
     title: 'In Progress',
-    badgeBg: 'bg-amber-50 text-amber-700 border-amber-200',
-    badgeText: 'text-amber-600',
-    borderHover: 'border-amber-500 bg-amber-50/40',
+    badgeBg: 'bg-[var(--warning-soft)] text-[var(--warning)] border-[var(--warning)]/40',
+    badgeText: 'text-[var(--warning)]',
+    borderHover: 'border-[var(--warning)] bg-[var(--warning-soft)]',
   },
   {
     status: 'DONE',
     title: 'Done',
-    badgeBg: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    badgeText: 'text-emerald-600',
-    borderHover: 'border-emerald-500 bg-emerald-50/40',
+    badgeBg: 'bg-[var(--success-soft)] text-[var(--success)] border-[var(--success)]/40',
+    badgeText: 'text-[var(--success)]',
+    borderHover: 'border-[var(--success)] bg-[var(--success-soft)]',
   },
 ];
 
@@ -125,17 +125,17 @@ export function KanbanBoard({
             onDragOver={(e) => handleDragOver(e, col.status)}
             onDragLeave={(e) => handleDragLeave(e, col.status)}
             onDrop={(e) => handleDrop(e, col.status)}
-            className={`flex flex-col rounded-xl border bg-[#E8F1F4]/60 transition-colors duration-150 min-h-[500px] ${
+            className={`flex flex-col rounded-[14px] border bg-[var(--paper-2)] transition-colors duration-150 min-h-[500px] ${
               isColumnActive
-                ? `${col.borderHover} ring-2 ring-[#0D9488] ring-offset-2 border-dashed`
-                : 'border-teal-200/80'
+                ? `${col.borderHover} ring-2 ring-[var(--yellow)] ring-offset-2 ring-offset-[var(--paper)] border-dashed`
+                : 'border-[var(--edge)]'
             }`}
           >
-            <div className="p-4 flex items-center justify-between border-b border-slate-200/80 bg-white/70 backdrop-blur-sm rounded-t-xl">
+            <div className="p-4 flex items-center justify-between border-b border-[var(--edge)] bg-[var(--surface)] rounded-t-[14px]">
               <div className="flex items-center gap-2">
-                <h3 className="font-bold text-sm text-gray-800">{col.title}</h3>
+                <h3 className="font-extrabold text-sm tracking-tight text-[var(--ink)]">{col.title}</h3>
                 <span
-                  className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${col.badgeBg}`}
+                  className={`text-xs font-mono font-bold px-2 py-0.5 rounded-full border ${col.badgeBg}`}
                 >
                   {columnTasks.length}
                 </span>
@@ -143,7 +143,7 @@ export function KanbanBoard({
               <button
                 onClick={() => onQuickAdd(col.status)}
                 title={`Add task to ${col.title}`}
-                className="p-1 rounded-lg text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+                className="p-1.5 rounded-lg text-[var(--ink-3)] hover:text-[var(--on-cat)] hover:bg-[var(--yellow)] transition-colors"
               >
                 <Plus className="w-4 h-4" />
               </button>
@@ -151,9 +151,9 @@ export function KanbanBoard({
 
             <div className="p-3 space-y-3 flex-1 overflow-y-auto max-h-[70vh]">
               {columnTasks.length === 0 ? (
-                <div className="h-32 flex flex-col items-center justify-center border border-dashed border-gray-300 rounded-lg text-xs text-gray-400 p-4 text-center">
+                <div className="h-32 flex flex-col items-center justify-center border border-dashed border-[var(--edge-strong)] jk-stripes rounded-[10px] text-xs text-[var(--ink-3)] p-4 text-center">
                   <span>No tasks in this column</span>
-                  <span className="text-[11px] text-gray-400 mt-1">
+                  <span className="text-[11px] text-[var(--ink-4)] mt-1">
                     Drag tasks here to update
                   </span>
                 </div>
@@ -178,26 +178,26 @@ export function KanbanBoard({
                       draggable
                       onDragStart={(e) => handleDragStart(e, task.id)}
                       onDragEnd={handleDragEnd}
-                      className={`group bg-white rounded-lg border p-3.5 transition-colors duration-150 cursor-grab active:cursor-grabbing select-none ${
+                      className={`group bg-[var(--surface)] rounded-[12px] border p-3.5 jk-press cursor-grab active:cursor-grabbing select-none ${
                         isBeingDragged
-                          ? 'opacity-40 scale-95 border-dashed border-[#0D9488]'
-                          : 'opacity-100 border-teal-200/70 hover:border-[#0D9488]'
+                          ? 'opacity-40 scale-95 border-dashed border-[var(--yellow)]'
+                          : 'opacity-100 border-[var(--edge)] hover:border-[var(--edge-strong)]'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2 mb-2">
                         <PriorityBadge priority={task.priority} />
-                        <GripVertical className="w-3.5 h-3.5 text-gray-300 group-hover:text-gray-500 transition-colors shrink-0 mt-0.5" />
+                        <GripVertical className="w-3.5 h-3.5 text-[var(--ink-4)] group-hover:text-[var(--ink-2)] transition-colors shrink-0 mt-0.5" />
                       </div>
 
                       <h4
                         onClick={() => onView(task)}
-                        className="text-sm font-bold text-[#134E4A] leading-snug hover:text-[#0D9488] transition-colors duration-150 cursor-pointer line-clamp-2"
+                        className="text-sm font-bold text-[var(--ink)] leading-snug hover:text-[var(--yellow)] transition-colors duration-150 cursor-pointer line-clamp-2"
                       >
                         {task.title}
                       </h4>
 
                       {task.description && (
-                        <p className="text-xs text-gray-500 mt-1.5 line-clamp-2 leading-relaxed">
+                        <p className="text-xs text-[var(--ink-3)] mt-1.5 line-clamp-2 leading-relaxed">
                           {task.description}
                         </p>
                       )}
@@ -210,39 +210,58 @@ export function KanbanBoard({
                         </div>
                       )}
 
-                      <div className="flex items-center justify-between pt-3 mt-3 border-t border-gray-100 text-xs">
+                      {task.subtasks && task.subtasks.length > 0 && (() => {
+                        const done = task.subtasks.filter((s) => s.isCompleted).length;
+                        const total = task.subtasks.length;
+                        return (
+                          <div className="flex items-center gap-2 mt-2.5">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-[var(--ink-3)]">
+                              <CheckSquare className="w-3 h-3 text-[var(--mint)]" />
+                              {done}/{total}
+                            </span>
+                            <div className="flex-1 h-1.5 bg-[var(--surface-2)] rounded-full overflow-hidden">
+                              <div
+                                className="h-full bg-[var(--mint)] transition-all duration-200"
+                                style={{ width: `${Math.round((done / total) * 100)}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })()}
+
+                      <div className="flex items-center justify-between pt-3 mt-3 border-t border-[var(--edge)] text-xs">
                         {formattedDueDate ? (
                           <div
-                            className={`flex items-center gap-1 font-medium ${
-                              isOverdue ? 'text-rose-600' : 'text-gray-500'
+                            className={`flex items-center gap-1 font-mono font-medium ${
+                              isOverdue ? 'text-[var(--danger)]' : 'text-[var(--ink-3)]'
                             }`}
                           >
                             <Calendar className="w-3 h-3" />
                             <span>{formattedDueDate}</span>
                           </div>
                         ) : (
-                          <span className="text-gray-400">No date</span>
+                          <span className="font-mono text-[var(--ink-4)]">No date</span>
                         )}
 
                         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                           <button
                             onClick={() => onView(task)}
                             title="View"
-                            className="p-1 text-gray-400 hover:text-indigo-600 rounded hover:bg-gray-100 transition-colors"
+                            className="p-1 text-[var(--ink-3)] hover:text-[var(--ink)] rounded hover:bg-[var(--surface-2)] transition-colors"
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => onEdit(task)}
                             title="Edit"
-                            className="p-1 text-gray-400 hover:text-amber-600 rounded hover:bg-gray-100 transition-colors"
+                            className="p-1 text-[var(--ink-3)] hover:text-[var(--yellow)] rounded hover:bg-[var(--surface-2)] transition-colors"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => onDelete(task)}
                             title="Delete"
-                            className="p-1 text-gray-400 hover:text-rose-600 rounded hover:bg-gray-100 transition-colors"
+                            className="p-1 text-[var(--ink-3)] hover:text-[var(--danger)] rounded hover:bg-[var(--danger-soft)] transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>

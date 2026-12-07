@@ -155,24 +155,24 @@ export function TaskModal({
         />
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
+          <label className="block text-xs font-semibold text-[var(--ink-2)] mb-1.5">
             Description
           </label>
           <textarea
             rows={3}
             placeholder="Add relevant notes, checklist, or instructions..."
-            className="block w-full px-3.5 py-2 text-sm text-gray-900 bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none"
+            className="block w-full px-3.5 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-4)] bg-[var(--field)] border border-[var(--edge-strong)] rounded-[10px] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] resize-none"
             {...register('description')}
           />
         </div>
 
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label className="block text-xs font-semibold text-[var(--ink-2)] mb-1.5">
               Status
             </label>
             <select
-              className="block w-full px-3 py-2 text-sm text-gray-900 bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+              className="block w-full px-3 py-2 text-sm text-[var(--ink)] bg-[var(--field)] border border-[var(--edge-strong)] rounded-[10px] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
               {...register('status')}
             >
               <option value="TODO">To Do</option>
@@ -182,11 +182,11 @@ export function TaskModal({
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label className="block text-xs font-semibold text-[var(--ink-2)] mb-1.5">
               Priority
             </label>
             <select
-              className="block w-full px-3 py-2 text-sm text-gray-900 bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+              className="block w-full px-3 py-2 text-sm text-[var(--ink)] bg-[var(--field)] border border-[var(--edge-strong)] rounded-[10px] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
               {...register('priority')}
             >
               <option value="LOW">Low</option>
@@ -209,16 +209,16 @@ export function TaskModal({
           <button
             type="button"
             onClick={() => setIsTagsExpanded((v) => !v)}
-            className="flex items-center gap-2 text-sm font-medium text-gray-700 hover:text-indigo-600 transition-colors mb-2"
+            className="flex items-center gap-2 text-xs font-semibold text-[var(--ink-2)] hover:text-[var(--yellow)] transition-colors mb-2"
           >
             <Tags className="w-4 h-4" />
             Tags
             {selectedTagIds.length > 0 && (
-              <span className="ml-1 text-xs font-semibold bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded-full">
+              <span className="ml-1 text-[11px] font-mono font-bold bg-[var(--yellow)] text-[var(--on-cat)] px-1.5 py-0.5 rounded-full">
                 {selectedTagIds.length}
               </span>
             )}
-            <span className="text-xs text-gray-400 ml-auto">
+            <span className="text-xs text-[var(--ink-3)] ml-auto">
               {isTagsExpanded ? '▲' : '▼'}
             </span>
           </button>
@@ -240,7 +240,7 @@ export function TaskModal({
           )}
 
           {isTagsExpanded && (
-            <div className="border border-gray-200 rounded-lg p-3 space-y-3 bg-gray-50">
+            <div className="border border-[var(--edge)] rounded-[10px] p-3 space-y-3 bg-[var(--surface-2)]">
               {allTags.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
                   {allTags.map((tag) => {
@@ -252,8 +252,8 @@ export function TaskModal({
                         onClick={() => toggleTag(tag.id)}
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border transition-all ${
                           isSelected
-                            ? 'ring-2 ring-offset-1 opacity-100'
-                            : 'opacity-60 hover:opacity-100'
+                            ? 'ring-2 ring-offset-1 ring-offset-[var(--surface-2)] opacity-100'
+                            : 'opacity-65 hover:opacity-100'
                         }`}
                         style={{
                           backgroundColor: `${tag.color}18`,
@@ -274,13 +274,13 @@ export function TaskModal({
                   })}
                 </div>
               ) : (
-                <p className="text-xs text-gray-400">
+                <p className="text-xs text-[var(--ink-3)]">
                   No tags yet. Create one below.
                 </p>
               )}
 
-              <div className="border-t border-gray-200 pt-2">
-                <p className="text-xs text-gray-500 font-medium mb-2">
+              <div className="border-t border-[var(--edge)] pt-2">
+                <p className="text-xs text-[var(--ink-3)] font-medium mb-2">
                   Create new tag
                 </p>
                 <div className="flex items-center gap-2">
@@ -296,7 +296,7 @@ export function TaskModal({
                     }}
                     placeholder="Tag name..."
                     maxLength={50}
-                    className="flex-1 px-2.5 py-1.5 text-xs border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                    className="flex-1 px-2.5 py-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-4)] border border-[var(--edge-strong)] rounded-[8px] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] bg-[var(--field)]"
                   />
                   <div className="flex items-center gap-1">
                     {DEFAULT_COLORS.map((c) => (
@@ -306,7 +306,7 @@ export function TaskModal({
                         onClick={() => setNewTagColor(c)}
                         className={`w-4 h-4 rounded-full border-2 transition-transform hover:scale-110 ${
                           newTagColor === c
-                            ? 'border-gray-700 scale-110'
+                            ? 'border-[var(--ink)] scale-110'
                             : 'border-transparent'
                         }`}
                         style={{ backgroundColor: c }}
@@ -318,7 +318,7 @@ export function TaskModal({
                     type="button"
                     onClick={handleAddTag}
                     disabled={!newTagName.trim() || isCreatingTag}
-                    className="p-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+                    className="p-1.5 bg-[var(--yellow)] text-[var(--on-cat)] rounded-[8px] border border-[var(--edge-strong)] hover:brightness-95 disabled:opacity-50 transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
@@ -328,7 +328,7 @@ export function TaskModal({
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
+        <div className="flex items-center justify-end gap-3 pt-3 border-t border-[var(--edge)]">
           <Button
             type="button"
             variant="outline"
@@ -337,7 +337,7 @@ export function TaskModal({
           >
             Cancel
           </Button>
-          <Button type="submit" variant="primary" isLoading={isLoading}>
+          <Button type="submit" variant="accent" isLoading={isLoading}>
             {isEditing ? 'Save Changes' : 'Create Task'}
           </Button>
         </div>

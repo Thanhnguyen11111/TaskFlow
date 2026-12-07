@@ -48,15 +48,30 @@ export function TasksView({
   const [createInitialStatus, setCreateInitialStatus] = useState<TaskStatus>('TODO');
   const [userTags, setUserTags] = useState<Tag[]>([]);
 
-  const [filters, setFilters] = useState<QueryTaskParams>({
-    page: 1,
-    limit: 8,
-    search: '',
-    status: '',
-    priority: '',
-    tagId: '',
-    sortBy: 'createdAt',
-    sortOrder: 'desc',
+  const [filters, setFilters] = useState<QueryTaskParams>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return {
+        page: 1,
+        limit: 8,
+        search: params.get('search') || '',
+        status: (params.get('status') as TaskStatus | '') || '',
+        priority: '',
+        tagId: '',
+        sortBy: 'createdAt',
+        sortOrder: 'desc',
+      };
+    }
+    return {
+      page: 1,
+      limit: 8,
+      search: '',
+      status: '',
+      priority: '',
+      tagId: '',
+      sortBy: 'createdAt',
+      sortOrder: 'desc',
+    };
   });
 
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
@@ -192,22 +207,22 @@ export function TasksView({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[#134E4A]">
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-[-0.03em] text-[var(--ink)]">
             Tasks Management
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
+          <p className="text-sm text-[var(--ink-3)] mt-1">
             Create, track, filter, and organize all your personal and team tasks.
           </p>
         </div>
 
         <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
-          <div className="flex items-center bg-[#E8F1F4] p-1 rounded-lg border border-teal-200">
+          <div className="flex items-center bg-[var(--surface-2)] p-1 rounded-[10px] border border-[var(--edge)]">
             <button
               onClick={() => handleViewModeChange('list')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors duration-150 ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-xs font-semibold transition-colors duration-150 ${
                 viewMode === 'list'
-                  ? 'bg-white text-[#134E4A]'
-                  : 'text-slate-600 hover:text-[#134E4A]'
+                  ? 'bg-[var(--ink)] text-[var(--paper)]'
+                  : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
               }`}
             >
               <List className="w-3.5 h-3.5" />
@@ -215,10 +230,10 @@ export function TasksView({
             </button>
             <button
               onClick={() => handleViewModeChange('board')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors duration-150 ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-xs font-semibold transition-colors duration-150 ${
                 viewMode === 'board'
-                  ? 'bg-white text-[#0D9488]'
-                  : 'text-slate-600 hover:text-[#134E4A]'
+                  ? 'bg-[var(--ink)] text-[var(--paper)]'
+                  : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
@@ -315,11 +330,11 @@ export function TasksView({
       )}
 
       {viewMode === 'list' && tasksData && tasksData.meta.totalPages > 1 && (
-        <div className="flex items-center justify-between border-t border-gray-200 pt-4 px-2">
-          <p className="text-xs text-gray-500">
+        <div className="flex items-center justify-between border-t border-[var(--edge)] pt-4 px-2">
+          <p className="text-xs font-mono text-[var(--ink-3)]">
             Showing Page{' '}
-            <strong className="text-gray-900">{tasksData.meta.page}</strong> of{' '}
-            <strong className="text-gray-900">{tasksData.meta.totalPages}</strong> (
+            <strong className="text-[var(--ink)]">{tasksData.meta.page}</strong> of{' '}
+            <strong className="text-[var(--ink)]">{tasksData.meta.totalPages}</strong> (
             {tasksData.meta.total} total tasks)
           </p>
           <div className="flex items-center gap-2">
@@ -374,6 +389,19 @@ export function TasksView({
         task={selectedTask}
         onEdit={(t) => setEditingTask(t)}
         onDelete={(t) => setDeletingTask(t)}
+        onTaskUpdated={(updatedTask) => {
+          setSelectedTask(updatedTask);
+          setTasksData((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  data: prev.data.map((t) =>
+                    t.id === updatedTask.id ? updatedTask : t,
+                  ),
+                }
+              : prev,
+          );
+        }}
       />
 
       <ConfirmDialog

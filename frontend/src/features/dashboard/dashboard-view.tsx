@@ -46,30 +46,29 @@ export function DashboardView({
 
   return (
     <div className="space-y-8">
-      <div className="bg-[#0D9488] rounded-2xl p-6 sm:p-8 text-white border border-[#0F766E] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-        <div>
-          <span className="inline-block text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-md bg-white/15 text-teal-50 mb-3">
-            Productivity Hub
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Welcome to TaskFlow
+      {/* Jellykit Editorial Hero Banner */}
+      <div className="jk-card p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 relative overflow-hidden">
+        <div className="space-y-3">
+          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[var(--surface-2)] border border-[var(--edge)] text-[11px] font-semibold text-[var(--ink-2)]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--mint)]" />
+            TaskFlow · Productivity Workspace
+          </div>
+          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-[-0.04em] leading-[1.02] text-[var(--ink)]">
+            Organize your <span className="jk-mark">workflow.</span>
           </h1>
-          <p className="text-teal-50 text-sm mt-1.5 max-w-xl">
-            Stay organized, meet your deadlines, and track your task progress in real time.
+          <p className="text-[var(--ink-3)] text-sm max-w-xl leading-relaxed">
+            Stay on top of deadlines, manage priorities on Kanban or List view, and track your real-time progress.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <Button
-            variant="accent"
-            className="font-semibold"
-            onClick={onOpenCreateModal}
-          >
+
+        <div className="flex items-center gap-3 shrink-0">
+          <Button variant="accent" onClick={onOpenCreateModal}>
             <PlusCircle className="w-4 h-4 mr-2" />
             Create Task
           </Button>
           <Link
             href="/tasks"
-            className="inline-flex items-center justify-center px-4 py-2 text-sm font-semibold rounded-lg bg-white text-[#134E4A] hover:bg-[#F0FDFA] transition-colors duration-150"
+            className="inline-flex items-center justify-center px-4 py-2 text-[13px] font-semibold rounded-[10px] bg-[var(--surface-2)] border border-[var(--edge-strong)] text-[var(--ink)] hover:bg-[var(--ink)] hover:text-[var(--paper)] transition-colors duration-150"
           >
             All Tasks
             <ArrowRight className="w-4 h-4 ml-1.5" />
@@ -77,19 +76,20 @@ export function DashboardView({
         </div>
       </div>
 
+      {/* Overdue Warning Alert */}
       {!isLoading && stats && stats.overdueTasks > 0 && (
-        <div className="flex items-center gap-3 p-4 bg-orange-50 border border-orange-200 rounded-xl text-orange-900 text-sm">
-          <AlertTriangle className="w-5 h-5 text-[#EA580C] shrink-0" />
+        <div className="flex items-center gap-3 p-4 bg-[var(--danger-soft)] border border-[var(--danger)]/35 rounded-[12px] text-[var(--ink)] text-sm">
+          <AlertTriangle className="w-5 h-5 text-[var(--danger)] shrink-0" />
           <p>
             You have{' '}
-            <strong className="font-bold underline">
+            <strong className="font-bold underline text-[var(--danger)]">
               {stats.overdueTasks} overdue{' '}
               {stats.overdueTasks === 1 ? 'task' : 'tasks'}
             </strong>{' '}
             requiring your attention.{' '}
             <Link
               href="/tasks?status=TODO"
-              className="font-bold text-[#EA580C] underline hover:text-[#C2410C]"
+              className="font-bold text-[var(--yellow)] underline hover:opacity-80"
             >
               View overdue tasks &rarr;
             </Link>
@@ -97,117 +97,144 @@ export function DashboardView({
         </div>
       )}
 
+      {/* Stat Cards Grid */}
       <div>
-        <h3 className="text-base font-bold text-[#134E4A] mb-4">
-          Task Statistics Overview
-        </h3>
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-lg font-extrabold tracking-tight text-[var(--ink)]">
+            Task Statistics Overview
+          </h3>
+          <span className="text-xs font-mono text-[var(--ink-3)]">
+            06 metrics
+          </span>
+        </div>
 
         {isLoading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {Array.from({ length: 6 }).map((_, i) => (
               <StatCardSkeleton key={i} />
             ))}
           </div>
         ) : stats ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            <div className="bg-white p-6 rounded-xl border border-teal-200/80 hover:border-[#0D9488] transition-colors duration-150 flex items-center justify-between">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {/* Total Tasks */}
+            <div className="jk-card jk-press p-5 flex items-center justify-between">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-[var(--ink-3)]">
                   Total Tasks
                 </p>
-                <p className="text-3xl font-extrabold text-[#134E4A] mt-1">
+                <p className="text-3xl font-extrabold font-mono text-[var(--ink)] mt-1.5">
                   {stats.totalTasks}
                 </p>
               </div>
-              <div className="w-12 h-12 rounded-xl bg-[#F0FDFA] text-[#0D9488] border border-teal-200 flex items-center justify-center">
-                <Layers className="w-6 h-6" />
+              <div
+                className="w-11 h-11 rounded-[10px] border border-[var(--edge-strong)] flex items-center justify-center shrink-0"
+                style={{ backgroundColor: 'var(--blue)', color: 'var(--on-cat)' }}
+              >
+                <Layers className="w-5 h-5" />
               </div>
             </div>
 
-            <div className="bg-white p-6 rounded-xl border border-teal-200/80 hover:border-emerald-500 transition-colors duration-150 flex items-center justify-between">
+            {/* Completed Tasks */}
+            <div className="jk-card jk-press p-5 flex items-center justify-between">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-[var(--ink-3)]">
                   Completed
                 </p>
-                <p className="text-3xl font-extrabold text-emerald-700 mt-1">
+                <p className="text-3xl font-extrabold font-mono text-[var(--mint)] mt-1.5">
                   {stats.completedTasks}
                 </p>
               </div>
-              <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center">
-                <CheckCircle2 className="w-6 h-6" />
+              <div
+                className="w-11 h-11 rounded-[10px] border border-[var(--edge-strong)] flex items-center justify-center shrink-0"
+                style={{ backgroundColor: 'var(--mint)', color: 'var(--on-cat)' }}
+              >
+                <CheckCircle2 className="w-5 h-5" />
               </div>
             </div>
 
-            <div className="bg-white p-6 rounded-xl border border-teal-200/80 hover:border-amber-500 transition-colors duration-150 flex items-center justify-between">
+            {/* In Progress Tasks */}
+            <div className="jk-card jk-press p-5 flex items-center justify-between">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-[var(--ink-3)]">
                   In Progress
                 </p>
-                <p className="text-3xl font-extrabold text-amber-600 mt-1">
+                <p className="text-3xl font-extrabold font-mono text-[var(--yellow)] mt-1.5">
                   {stats.inProgressTasks}
                 </p>
               </div>
-              <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center">
-                <Clock className="w-6 h-6" />
+              <div
+                className="w-11 h-11 rounded-[10px] border border-[var(--edge-strong)] flex items-center justify-center shrink-0"
+                style={{ backgroundColor: 'var(--yellow)', color: 'var(--on-cat)' }}
+              >
+                <Clock className="w-5 h-5" />
               </div>
             </div>
 
-            <div className="bg-white p-6 rounded-xl border border-teal-200/80 hover:border-slate-400 transition-colors duration-150 flex items-center justify-between">
+            {/* Pending Tasks */}
+            <div className="jk-card jk-press p-5 flex items-center justify-between">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-[var(--ink-3)]">
                   To Do (Pending)
                 </p>
-                <p className="text-3xl font-extrabold text-slate-800 mt-1">
+                <p className="text-3xl font-extrabold font-mono text-[var(--ink)] mt-1.5">
                   {stats.pendingTasks}
                 </p>
               </div>
-              <div className="w-12 h-12 rounded-xl bg-slate-100 text-slate-600 border border-slate-200 flex items-center justify-center">
-                <ListTodo className="w-6 h-6" />
+              <div
+                className="w-11 h-11 rounded-[10px] border border-[var(--edge-strong)] flex items-center justify-center shrink-0"
+                style={{
+                  backgroundColor: 'var(--lavender)',
+                  color: 'var(--on-cat)',
+                }}
+              >
+                <ListTodo className="w-5 h-5" />
               </div>
             </div>
 
-            <div className="bg-white p-6 rounded-xl border border-teal-200/80 hover:border-[#EA580C] transition-colors duration-150 flex items-center justify-between">
+            {/* Overdue Tasks */}
+            <div className="jk-card jk-press p-5 flex items-center justify-between">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-[var(--ink-3)]">
                   Overdue
                 </p>
                 <p
-                  className={`text-3xl font-extrabold mt-1 ${
-                    stats.overdueTasks > 0 ? 'text-[#EA580C]' : 'text-[#134E4A]'
+                  className={`text-3xl font-extrabold font-mono mt-1.5 ${
+                    stats.overdueTasks > 0 ? 'text-[var(--coral)]' : 'text-[var(--ink)]'
                   }`}
                 >
                   {stats.overdueTasks}
                 </p>
               </div>
               <div
-                className={`w-12 h-12 rounded-xl border flex items-center justify-center ${
-                  stats.overdueTasks > 0
-                    ? 'bg-orange-50 text-[#EA580C] border-orange-200'
-                    : 'bg-slate-100 text-slate-500 border-slate-200'
-                }`}
+                className="w-11 h-11 rounded-[10px] border border-[var(--edge-strong)] flex items-center justify-center shrink-0"
+                style={{ backgroundColor: 'var(--coral)', color: 'var(--on-cat)' }}
               >
-                <AlertTriangle className="w-6 h-6" />
+                <AlertTriangle className="w-5 h-5" />
               </div>
             </div>
 
-            <div className="bg-white p-6 rounded-xl border border-teal-200/80 hover:border-[#0D9488] transition-colors duration-150 flex flex-col justify-between">
+            {/* Completion Rate */}
+            <div className="jk-card jk-press p-5 flex flex-col justify-between">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  <p className="text-[11px] font-mono uppercase tracking-wider text-[var(--ink-3)]">
                     Completion Rate
                   </p>
-                  <p className="text-3xl font-extrabold text-[#0D9488] mt-1">
+                  <p className="text-3xl font-extrabold font-mono text-[var(--cyan)] mt-1.5">
                     {stats.completionRate}%
                   </p>
                 </div>
-                <div className="w-12 h-12 rounded-xl bg-[#F0FDFA] text-[#0D9488] border border-teal-200 flex items-center justify-center">
-                  <TrendingUp className="w-6 h-6" />
+                <div
+                  className="w-11 h-11 rounded-[10px] border border-[var(--edge-strong)] flex items-center justify-center shrink-0"
+                  style={{ backgroundColor: 'var(--cyan)', color: 'var(--on-cat)' }}
+                >
+                  <TrendingUp className="w-5 h-5" />
                 </div>
               </div>
 
-              <div className="w-full bg-[#E8F1F4] rounded-full h-2 mt-4 overflow-hidden">
+              <div className="w-full bg-[var(--surface-2)] border border-[var(--edge)] rounded-full h-2 mt-4 overflow-hidden">
                 <div
-                  className="bg-[#0D9488] h-2 rounded-full transition-all duration-300"
+                  className="bg-[var(--mint)] h-full rounded-full transition-all duration-300"
                   style={{
                     width: `${Math.min(100, Math.max(0, stats.completionRate))}%`,
                   }}

@@ -2,41 +2,89 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useAuth } from '../../hooks/use-auth';
-import { CheckCheck, LogOut } from 'lucide-react';
+import { useTheme } from '../../hooks/use-theme';
+import { LogOut, Moon, Search, Sun } from 'lucide-react';
 
-export function Navbar() {
+export function Navbar({ onOpenCommandPalette }: { onOpenCommandPalette?: () => void }) {
   const { user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  const pathname = usePathname();
+
+  const pageTitle = pathname?.includes('/tasks') ? 'My Tasks' : 'Dashboard';
 
   return (
-    <header className="h-16 bg-white border-b border-teal-100 sticky top-0 z-40 px-4 sm:px-6 flex items-center justify-between">
-      <Link href="/dashboard" className="flex items-center gap-3 group">
-        <div className="w-9 h-9 rounded-lg bg-[#0D9488] group-hover:bg-[#0F766E] transition-colors flex items-center justify-center text-white">
-          <CheckCheck className="w-5 h-5" />
-        </div>
-        <span className="text-xl font-extrabold tracking-tight text-[#134E4A]">
-          Task<span className="text-[#0D9488]">Flow</span>
-        </span>
-      </Link>
+    <header className="h-14 bg-[var(--paper)]/95 backdrop-blur-sm border-b border-[var(--edge)] sticky top-0 z-40 px-4 sm:px-6 flex items-center justify-between">
+      <div className="flex items-center gap-3">
+        <Link href="/dashboard" className="flex items-center gap-2.5 md:hidden">
+          <div className="grid grid-cols-2 gap-0.5 p-1 rounded-[8px] bg-[var(--surface)] border border-[var(--edge)]">
+            <span className="w-2.5 h-2.5 rounded-[2px] bg-[var(--yellow)]" />
+            <span className="w-2.5 h-2.5 rounded-[2px] bg-[var(--mint)]" />
+            <span className="w-2.5 h-2.5 rounded-[2px] bg-[var(--blue)]" />
+            <span className="w-2.5 h-2.5 rounded-[2px] bg-[var(--coral)]" />
+          </div>
+          <span className="text-sm font-extrabold tracking-tight uppercase text-[var(--ink)]">
+            TaskFlow
+          </span>
+        </Link>
 
-      <div className="flex items-center gap-4">
+        <div className="hidden md:flex items-center gap-2 text-xs">
+          <span className="text-[var(--ink-3)] font-medium">Workspace</span>
+          <span className="text-[var(--ink-4)]">/</span>
+          <span className="font-bold text-[var(--ink)]">{pageTitle}</span>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2.5">
+        {onOpenCommandPalette && (
+          <button
+            onClick={onOpenCommandPalette}
+            className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-[9px] bg-[var(--surface)] border border-[var(--edge)] hover:border-[var(--edge-strong)] text-xs text-[var(--ink-3)] hover:text-[var(--ink)] transition-colors"
+          >
+            <Search className="w-3.5 h-3.5" />
+            <span>Search</span>
+            <kbd className="px-1.5 py-0.5 text-[10px] font-mono rounded bg-[var(--surface-2)] border border-[var(--edge)] text-[var(--ink-2)]">
+              Ctrl K
+            </kbd>
+          </button>
+        )}
+
+        <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[var(--mint)]/20 text-[var(--mint)] border border-[var(--mint)]/35">
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--mint)]" />
+          Synced
+        </span>
+
+        <button
+          onClick={toggleTheme}
+          title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          aria-label="Toggle theme"
+          className="p-2 rounded-[9px] bg-[var(--surface)] border border-[var(--edge)] text-[var(--ink-2)] hover:text-[var(--ink)] hover:border-[var(--edge-strong)] transition-colors"
+        >
+          {theme === 'dark' ? (
+            <Sun className="w-4 h-4 text-[var(--yellow)]" />
+          ) : (
+            <Moon className="w-4 h-4" />
+          )}
+        </button>
+
         {user && (
-          <div className="flex items-center gap-3 pl-3 border-l border-teal-100">
-            <div className="w-8 h-8 rounded-lg bg-[#CCFBF1] text-[#134E4A] flex items-center justify-center font-bold text-xs">
+          <div className="flex items-center gap-2.5 pl-2.5 border-l border-[var(--edge)]">
+            <div className="w-8 h-8 rounded-[9px] bg-[var(--yellow)] text-[var(--on-cat)] flex items-center justify-center font-extrabold text-xs border border-[var(--edge-strong)]">
               {user.name.charAt(0).toUpperCase()}
             </div>
             <div className="hidden sm:block text-left">
-              <p className="text-sm font-semibold text-[#134E4A] leading-none">
+              <p className="text-xs font-bold text-[var(--ink)] leading-none">
                 {user.name}
               </p>
-              <p className="text-xs text-slate-500 mt-1 leading-none">
+              <p className="text-[11px] text-[var(--ink-3)] mt-1 leading-none">
                 {user.email}
               </p>
             </div>
             <button
               onClick={logout}
               title="Logout"
-              className="p-2 text-slate-500 hover:text-[#DC2626] rounded-lg hover:bg-red-50 transition-colors duration-150 ml-1"
+              className="p-2 text-[var(--ink-3)] hover:text-[var(--danger)] rounded-[9px] hover:bg-[var(--danger-soft)] transition-colors ml-0.5"
             >
               <LogOut className="w-4 h-4" />
             </button>

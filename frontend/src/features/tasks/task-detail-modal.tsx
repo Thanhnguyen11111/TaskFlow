@@ -1,12 +1,23 @@
 'use client';
 
-import React from 'react';
-import { Calendar, Clock, Edit2, Trash2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  Calendar,
+  Check,
+  Clock,
+  Edit2,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { Modal } from '../../components/ui/modal';
 import { Button } from '../../components/ui/button';
 import { PriorityBadge, StatusBadge } from '../../components/ui/badge';
 import { TagBadge } from '../../components/ui/tag-badge';
-import { Task } from '../../types';
+import { Subtask, Task } from '../../types';
+import { taskService } from '../../services/task.service';
+import { useToast } from '../../components/ui/toast';
+import { getErrorMessage } from '../../lib/api-client';
 
 export interface TaskDetailModalProps {
   isOpen: boolean;
@@ -14,6 +25,7 @@ export interface TaskDetailModalProps {
   task: Task | null;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
+  onTaskUpdated?: (updatedTask: Task) => void;
 }
 
 export function TaskDetailModal({
@@ -22,8 +34,72 @@ export function TaskDetailModal({
   task,
   onEdit,
   onDelete,
+  onTaskUpdated,
 }: TaskDetailModalProps) {
+  const [subtasks, setSubtasks] = useState<Subtask[]>([]);
+  const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
+  const [isAdding, setIsAdding] = useState(false);
+  const toast = useToast();
+
+  useEffect(() => {
+    setSubtasks(task?.subtasks ?? []);
+    setNewSubtaskTitle('');
+  }, [task, isOpen]);
+
   if (!task) return null;
+
+  const syncTask = (nextSubtasks: Subtask[]) => {
+    setSubtasks(nextSubtasks);
+    onTaskUpdated?.({ ...task, subtasks: nextSubtasks });
+  };
+
+  const handleAddSubtask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = newSubtaskTitle.trim();
+    if (!title || isAdding) return;
+
+    try {
+      setIsAdding(true);
+      const created = await taskService.addSubtask(task.id, title);
+      syncTask([...subtasks, created]);
+      setNewSubtaskTitle('');
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setIsAdding(false);
+    }
+  };
+
+  const handleToggleSubtask = async (subtask: Subtask) => {
+    const nextCompleted = !subtask.isCompleted;
+    const prev = subtasks;
+    syncTask(
+      subtasks.map((s) =>
+        s.id === subtask.id ? { ...s, isCompleted: nextCompleted } : s,
+      ),
+    );
+
+    try {
+      await taskService.updateSubtask(task.id, subtask.id, {
+        isCompleted: nextCompleted,
+      });
+    } catch (error) {
+      syncTask(prev);
+      toast.error(getErrorMessage(error));
+    }
+  };
+
+  const handleDeleteSubtask = async (subtaskId: string) => {
+    const prev = subtasks;
+    syncTask(subtasks.filter((s) => s.id !== subtaskId));
+
+    try {
+      await taskService.deleteSubtask(task.id, subtaskId);
+    } catch (error) {
+      syncTask(prev);
+      toast.error(getErrorMessage(error));
+    }
+  };
 
   const formatDate = (dateStr: string | null) => {
     if (!dateStr) return 'No deadline set';
@@ -39,36 +115,42 @@ export function TaskDetailModal({
     task.dueDate &&
     new Date(task.dueDate) < new Date();
 
+  const completedCount = subtasks.filter((s) => s.isCompleted).length;
+  const progressPct =
+    subtasks.length > 0
+      ? Math.round((completedCount / subtasks.length) * 100)
+      : 0;
+
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Task Details" maxWidth="md">
-      <div className="space-y-5">
+      <div className="space-y-5 max-h-[75vh] overflow-y-auto pr-1">
         <div>
           <div className="flex items-center gap-2 mb-2">
             <StatusBadge status={task.status} />
             <PriorityBadge priority={task.priority} />
             {isOverdue && (
-              <span className="text-xs font-semibold px-2 py-0.5 rounded bg-rose-100 text-rose-700">
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-[6px] bg-[var(--danger-soft)] text-[var(--danger)] border border-[var(--danger)]/35">
                 Overdue
               </span>
             )}
           </div>
-          <h2 className="text-xl font-bold text-gray-900 leading-snug">
+          <h2 className="text-xl font-extrabold tracking-tight text-[var(--ink)] leading-snug">
             {task.title}
           </h2>
         </div>
 
         <div>
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1.5">
+          <h4 className="text-[11px] font-mono uppercase tracking-wider text-[var(--ink-3)] mb-1.5">
             Description
           </h4>
-          <p className="text-sm text-gray-700 whitespace-pre-wrap bg-gray-50 p-3.5 rounded-lg border border-gray-100 leading-relaxed">
+          <p className="text-sm text-[var(--ink-2)] whitespace-pre-wrap bg-[var(--surface-2)] p-3.5 rounded-[10px] border border-[var(--edge)] leading-relaxed">
             {task.description || 'No description provided.'}
           </p>
         </div>
 
         {task.tags && task.tags.length > 0 && (
           <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1.5">
+            <h4 className="text-[11px] font-mono uppercase tracking-wider text-[var(--ink-3)] mb-1.5">
               Tags
             </h4>
             <div className="flex flex-wrap gap-1.5">
@@ -79,24 +161,108 @@ export function TaskDetailModal({
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-4 text-xs text-gray-500 pt-2 border-t border-gray-100">
+        {/* Subtasks Checklist */}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h4 className="text-[11px] font-mono uppercase tracking-wider text-[var(--ink-3)]">
+              Checklist ({completedCount}/{subtasks.length})
+            </h4>
+            {subtasks.length > 0 && (
+              <span className="text-[11px] font-mono font-bold text-[var(--mint)]">
+                {progressPct}%
+              </span>
+            )}
+          </div>
+
+          {subtasks.length > 0 && (
+            <div className="w-full h-1.5 bg-[var(--surface-2)] rounded-full overflow-hidden border border-[var(--edge)]">
+              <div
+                className="h-full bg-[var(--mint)] transition-all duration-200"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          )}
+
+          {subtasks.length > 0 && (
+            <div className="space-y-1.5">
+              {subtasks.map((sub) => (
+                <div
+                  key={sub.id}
+                  className="flex items-center gap-2.5 p-2 rounded-[9px] bg-[var(--surface-2)] border border-[var(--edge)] group"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleToggleSubtask(sub)}
+                    aria-label={`Toggle ${sub.title}`}
+                    className={`w-4 h-4 rounded-[5px] border flex items-center justify-center shrink-0 transition-colors ${
+                      sub.isCompleted
+                        ? 'bg-[var(--mint)] border-[var(--mint)] text-[var(--on-cat)]'
+                        : 'border-[var(--edge-strong)] bg-[var(--field)] hover:border-[var(--yellow)]'
+                    }`}
+                  >
+                    {sub.isCompleted && <Check className="w-3 h-3 stroke-[3]" />}
+                  </button>
+                  <span
+                    onClick={() => handleToggleSubtask(sub)}
+                    className={`flex-1 text-xs cursor-pointer select-none ${
+                      sub.isCompleted
+                        ? 'line-through text-[var(--ink-4)]'
+                        : 'text-[var(--ink)] font-medium'
+                    }`}
+                  >
+                    {sub.title}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteSubtask(sub.id)}
+                    title="Delete subtask"
+                    className="p-1 text-[var(--ink-4)] hover:text-[var(--danger)] opacity-0 group-hover:opacity-100 transition-opacity"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <form onSubmit={handleAddSubtask} className="flex items-center gap-2 pt-1">
+            <input
+              type="text"
+              value={newSubtaskTitle}
+              onChange={(e) => setNewSubtaskTitle(e.target.value)}
+              placeholder="Add a checklist step..."
+              maxLength={255}
+              className="flex-1 px-3 py-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-4)] bg-[var(--field)] border border-[var(--edge-strong)] rounded-[9px] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+            />
+            <button
+              type="submit"
+              disabled={!newSubtaskTitle.trim() || isAdding}
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold bg-[var(--yellow)] text-[var(--on-cat)] rounded-[9px] border border-[var(--edge-strong)] hover:brightness-95 disabled:opacity-50 transition-all"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add
+            </button>
+          </form>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4 text-xs font-mono text-[var(--ink-3)] pt-3 border-t border-[var(--edge)]">
           <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-gray-400 shrink-0" />
+            <Calendar className="w-4 h-4 shrink-0" />
             <span>
-              <strong className="text-gray-700">Due:</strong>{' '}
+              <strong className="text-[var(--ink)]">Due:</strong>{' '}
               {formatDate(task.dueDate)}
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-gray-400 shrink-0" />
+            <Clock className="w-4 h-4 shrink-0" />
             <span>
-              <strong className="text-gray-700">Created:</strong>{' '}
+              <strong className="text-[var(--ink)]">Created:</strong>{' '}
               {formatDate(task.createdAt)}
             </span>
           </div>
         </div>
 
-        <div className="flex items-center justify-between pt-4 border-t border-gray-100">
+        <div className="flex items-center justify-between pt-4 border-t border-[var(--edge)]">
           <Button
             variant="danger"
             size="sm"
@@ -114,7 +280,7 @@ export function TaskDetailModal({
               Close
             </Button>
             <Button
-              variant="primary"
+              variant="accent"
               size="sm"
               onClick={() => {
                 onClose();

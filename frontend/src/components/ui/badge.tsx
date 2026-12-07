@@ -2,20 +2,20 @@ import React from 'react';
 import { TaskPriority, TaskStatus } from '../../types';
 
 export function StatusBadge({ status }: { status: TaskStatus }) {
-  const styles: Record<TaskStatus, { bg: string; text: string; label: string }> = {
+  const styles: Record<TaskStatus, { bg: string; dot: string; label: string }> = {
     TODO: {
-      bg: 'bg-slate-100 border-slate-200 text-slate-700',
-      text: 'text-slate-600',
+      bg: 'bg-[var(--surface-2)] border-[var(--edge-strong)] text-[var(--ink-2)]',
+      dot: 'bg-[var(--ink-3)]',
       label: 'To Do',
     },
     IN_PROGRESS: {
-      bg: 'bg-amber-50 border-amber-200 text-amber-700',
-      text: 'text-amber-600',
+      bg: 'bg-[var(--warning-soft)] border-[var(--warning)]/40 text-[var(--warning)]',
+      dot: 'bg-[var(--warning)]',
       label: 'In Progress',
     },
     DONE: {
-      bg: 'bg-emerald-50 border-emerald-200 text-emerald-700',
-      text: 'text-emerald-600',
+      bg: 'bg-[var(--success-soft)] border-[var(--success)]/40 text-[var(--success)]',
+      dot: 'bg-[var(--success)]',
       label: 'Done',
     },
   };
@@ -24,9 +24,9 @@ export function StatusBadge({ status }: { status: TaskStatus }) {
 
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${current.bg}`}
+      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${current.bg}`}
     >
-      <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${current.text} bg-current`} />
+      <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${current.dot}`} />
       {current.label}
     </span>
   );
@@ -35,15 +35,15 @@ export function StatusBadge({ status }: { status: TaskStatus }) {
 export function PriorityBadge({ priority }: { priority: TaskPriority }) {
   const styles: Record<TaskPriority, { bg: string; label: string }> = {
     LOW: {
-      bg: 'bg-blue-50 border-blue-200 text-blue-700',
+      bg: 'bg-[var(--blue)]/20 border-[var(--blue)]/40 text-[var(--ink)]',
       label: 'Low',
     },
     MEDIUM: {
-      bg: 'bg-amber-50 border-amber-200 text-amber-700',
+      bg: 'bg-[var(--yellow)]/20 border-[var(--yellow)]/45 text-[var(--yellow)]',
       label: 'Medium',
     },
     HIGH: {
-      bg: 'bg-rose-50 border-rose-200 text-rose-700',
+      bg: 'bg-[var(--danger-soft)] border-[var(--danger)]/40 text-[var(--danger)]',
       label: 'High',
     },
   };
@@ -52,7 +52,7 @@ export function PriorityBadge({ priority }: { priority: TaskPriority }) {
 
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${current.bg}`}
+      className={`inline-flex items-center px-2 py-0.5 rounded-[6px] text-[11px] font-semibold border font-mono uppercase tracking-wide ${current.bg}`}
     >
       {current.label}
     </span>

@@ -15,6 +15,8 @@ import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { UpdateTaskStatusDto } from './dto/update-task-status.dto';
 import { QueryTaskDto } from './dto/query-task.dto';
+import { CreateSubtaskDto } from './dto/create-subtask.dto';
+import { UpdateSubtaskDto } from './dto/update-subtask.dto';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
 @Controller('tasks')
@@ -75,5 +77,41 @@ export class TasksController {
     @Param('id') id: string,
   ) {
     return this.tasksService.remove(userId, id);
+  }
+
+  @Post(':id/subtasks')
+  @HttpCode(HttpStatus.CREATED)
+  addSubtask(
+    @CurrentUser('id') userId: string,
+    @Param('id') taskId: string,
+    @Body() createSubtaskDto: CreateSubtaskDto,
+  ) {
+    return this.tasksService.addSubtask(userId, taskId, createSubtaskDto);
+  }
+
+  @Patch(':id/subtasks/:subtaskId')
+  @HttpCode(HttpStatus.OK)
+  updateSubtask(
+    @CurrentUser('id') userId: string,
+    @Param('id') taskId: string,
+    @Param('subtaskId') subtaskId: string,
+    @Body() updateSubtaskDto: UpdateSubtaskDto,
+  ) {
+    return this.tasksService.updateSubtask(
+      userId,
+      taskId,
+      subtaskId,
+      updateSubtaskDto,
+    );
+  }
+
+  @Delete(':id/subtasks/:subtaskId')
+  @HttpCode(HttpStatus.OK)
+  removeSubtask(
+    @CurrentUser('id') userId: string,
+    @Param('id') taskId: string,
+    @Param('subtaskId') subtaskId: string,
+  ) {
+    return this.tasksService.removeSubtask(userId, taskId, subtaskId);
   }
 }

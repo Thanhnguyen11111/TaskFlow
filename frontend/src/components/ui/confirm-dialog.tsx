@@ -29,10 +29,10 @@ export function ConfirmDialog({
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={title} maxWidth="sm">
       <div className="flex flex-col items-center text-center">
-        <div className="w-12 h-12 rounded-full bg-rose-100 flex items-center justify-center text-rose-600 mb-4">
+        <div className="w-12 h-12 rounded-[10px] bg-[var(--danger-soft)] border border-[var(--danger)]/35 flex items-center justify-center text-[var(--danger)] mb-4">
           <AlertTriangle className="w-6 h-6" />
         </div>
-        <p className="text-sm text-gray-600 mb-6">{message}</p>
+        <p className="text-sm text-[var(--ink-2)] mb-6">{message}</p>
         <div className="flex items-center gap-3 w-full">
           <Button
             variant="outline"

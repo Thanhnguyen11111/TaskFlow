@@ -8,7 +8,16 @@ import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { UpdateTaskStatusDto } from './dto/update-task-status.dto';
 import { QueryTaskDto } from './dto/query-task.dto';
+import { CreateSubtaskDto } from './dto/create-subtask.dto';
+import { UpdateSubtaskDto } from './dto/update-subtask.dto';
 import { Prisma } from '@prisma/client';
+
+const TASK_INCLUDE = {
+  tags: true,
+  subtasks: {
+    orderBy: { position: 'asc' as const },
+  },
+};
 
 @Injectable()
 export class TasksService {
@@ -35,9 +44,7 @@ export class TasksService {
           },
         }),
       },
-      include: {
-        tags: true,
-      },
+      include: TASK_INCLUDE,
     });
   }
 
@@ -79,9 +86,7 @@ export class TasksService {
         orderBy: {
           [sortBy]: sortOrder,
         },
-        include: {
-          tags: true,
-        },
+        include: TASK_INCLUDE,
       }),
       this.prisma.task.count({ where }),
     ]);
@@ -107,9 +112,7 @@ export class TasksService {
         id,
         userId,
       },
-      include: {
-        tags: true,
-      },
+      include: TASK_INCLUDE,
     });
 
     if (!task) {
@@ -152,9 +155,7 @@ export class TasksService {
     return this.prisma.task.update({
       where: { id },
       data,
-      include: {
-        tags: true,
-      },
+      include: TASK_INCLUDE,
     });
   }
 
@@ -166,9 +167,7 @@ export class TasksService {
       data: {
         status: updateStatusDto.status,
       },
-      include: {
-        tags: true,
-      },
+      include: TASK_INCLUDE,
     });
   }
 
@@ -182,6 +181,74 @@ export class TasksService {
     return {
       message: 'Task deleted successfully',
       id,
+    };
+  }
+
+  async addSubtask(
+    userId: string,
+    taskId: string,
+    createSubtaskDto: CreateSubtaskDto,
+  ) {
+    await this.findOne(userId, taskId);
+
+    const count = await this.prisma.subtask.count({
+      where: { taskId },
+    });
+
+    return this.prisma.subtask.create({
+      data: {
+        title: createSubtaskDto.title.trim(),
+        position: count,
+        taskId,
+      },
+    });
+  }
+
+  async updateSubtask(
+    userId: string,
+    taskId: string,
+    subtaskId: string,
+    updateSubtaskDto: UpdateSubtaskDto,
+  ) {
+    await this.findOne(userId, taskId);
+
+    const existing = await this.prisma.subtask.findFirst({
+      where: { id: subtaskId, taskId },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Subtask with ID "${subtaskId}" not found`);
+    }
+
+    return this.prisma.subtask.update({
+      where: { id: subtaskId },
+      data: {
+        ...(updateSubtaskDto.title !== undefined && {
+          title: updateSubtaskDto.title.trim(),
+        }),
+        ...(updateSubtaskDto.isCompleted !== undefined && {
+          isCompleted: updateSubtaskDto.isCompleted,
+        }),
+      },
+    });
+  }
+
+  async removeSubtask(userId: string, taskId: string, subtaskId: string) {
+    await this.findOne(userId, taskId);
+
+    const existing = await this.prisma.subtask.findFirst({
+      where: { id: subtaskId, taskId },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Subtask with ID "${subtaskId}" not found`);
+    }
+
+    await this.prisma.subtask.delete({
+      where: { id: subtaskId },
+    });
+
+    return {
+      message: 'Subtask deleted successfully',
+      id: subtaskId,
     };
   }
 

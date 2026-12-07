@@ -58,6 +58,7 @@ model Task {
   userId      String
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   tags        Tag[]
+  subtasks    Subtask[]
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
@@ -65,4 +66,18 @@ model Task {
   @@index([userId, status])
   @@index([userId, dueDate])
   @@map("tasks")
+}
+
+model Subtask {
+  id          String   @id @default(uuid())
+  title       String   @db.VarChar(255)
+  isCompleted Boolean  @default(false)
+  position    Int      @default(0)
+  taskId      String
+  task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([taskId])
+  @@map("subtasks")
 }

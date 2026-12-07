@@ -46,8 +46,10 @@ export default function LoginPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="text-xl font-bold text-[#134E4A]">Sign in to your account</h3>
-        <p className="text-xs text-slate-500 mt-1">
+        <h3 className="text-xl font-extrabold tracking-tight text-[var(--ink)]">
+          Sign in to your account
+        </h3>
+        <p className="text-xs text-[var(--ink-3)] mt-1">
           Enter your credentials below to access your tasks.
         </p>
       </div>
@@ -71,7 +73,7 @@ export default function LoginPage() {
 
         <Button
           type="submit"
-          variant="primary"
+          variant="accent"
           className="w-full mt-2"
           isLoading={isLoading}
         >
@@ -79,11 +81,11 @@ export default function LoginPage() {
         </Button>
       </form>
 
-      <div className="pt-4 border-t border-teal-100 text-center text-xs text-slate-600">
+      <div className="pt-4 border-t border-[var(--edge)] text-center text-xs text-[var(--ink-3)]">
         Don&apos;t have an account?{' '}
         <Link
           href="/register"
-          className="font-semibold text-[#0D9488] hover:text-[#0F766E] transition-colors"
+          className="font-bold text-[var(--yellow)] hover:underline"
         >
           Create one now
         </Link>
