@@ -66,7 +66,6 @@ export function KanbanBoard({
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [activeDropColumn, setActiveDropColumn] = useState<TaskStatus | null>(null);
 
-  // Group tasks by status
   const tasksByStatus: Record<TaskStatus, Task[]> = {
     TODO: tasks.filter((t) => t.status === 'TODO'),
     IN_PROGRESS: tasks.filter((t) => t.status === 'IN_PROGRESS'),
@@ -93,7 +92,6 @@ export function KanbanBoard({
   };
 
   const handleDragLeave = (e: React.DragEvent, status: TaskStatus) => {
-    // Only reset if we actually leave the column container
     const relatedTarget = e.relatedTarget as HTMLElement;
     if (!relatedTarget || !e.currentTarget.contains(relatedTarget)) {
       if (activeDropColumn === status) {
@@ -133,7 +131,6 @@ export function KanbanBoard({
                 : 'border-teal-200/80'
             }`}
           >
-            {/* Column Header */}
             <div className="p-4 flex items-center justify-between border-b border-slate-200/80 bg-white/70 backdrop-blur-sm rounded-t-xl">
               <div className="flex items-center gap-2">
                 <h3 className="font-bold text-sm text-gray-800">{col.title}</h3>
@@ -152,7 +149,6 @@ export function KanbanBoard({
               </button>
             </div>
 
-            {/* Task Cards List */}
             <div className="p-3 space-y-3 flex-1 overflow-y-auto max-h-[70vh]">
               {columnTasks.length === 0 ? (
                 <div className="h-32 flex flex-col items-center justify-center border border-dashed border-gray-300 rounded-lg text-xs text-gray-400 p-4 text-center">
@@ -206,7 +202,6 @@ export function KanbanBoard({
                         </p>
                       )}
 
-                      {/* Tag Badges */}
                       {task.tags && task.tags.length > 0 && (
                         <div className="flex flex-wrap gap-1 mt-2">
                           {task.tags.map((tag) => (

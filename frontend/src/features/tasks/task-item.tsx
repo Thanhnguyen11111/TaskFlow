@@ -35,7 +35,6 @@ export function TaskItem({
 
   return (
     <div className="bg-white rounded-xl border border-teal-200/80 hover:border-[#0D9488] p-4 transition-colors duration-150 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 group">
-      {/* Title & Description */}
       <div className="flex-1 min-w-0 cursor-pointer" onClick={() => onView(task)}>
         <div className="flex items-center gap-2 mb-1.5 flex-wrap">
           <StatusBadge status={task.status} />
@@ -63,7 +62,6 @@ export function TaskItem({
         )}
       </div>
 
-      {/* Due Date & Quick Status */}
       <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end border-t md:border-t-0 pt-3 md:pt-0 border-gray-100">
         {formattedDueDate ? (
           <div
@@ -78,7 +76,6 @@ export function TaskItem({
           <div className="text-xs text-gray-400">No deadline</div>
         )}
 
-        {/* Status Dropdown */}
         <select
           value={task.status}
           onChange={(e) => onStatusChange(task, e.target.value as TaskStatus)}
@@ -89,7 +86,6 @@ export function TaskItem({
           <option value="DONE">Done</option>
         </select>
 
-        {/* Action Buttons */}
         <div className="flex items-center gap-1">
           <button
             onClick={() => onView(task)}

@@ -117,7 +117,6 @@ export class AuthService {
       storedHashBuf.length !== incomingHashBuf.length ||
       !crypto.timingSafeEqual(storedHashBuf, incomingHashBuf)
     ) {
-      // Token reuse detected — revoke active session
       await this.usersService.updateRefreshToken(user.id, null);
       throw new UnauthorizedException('Refresh token reuse detected');
     }

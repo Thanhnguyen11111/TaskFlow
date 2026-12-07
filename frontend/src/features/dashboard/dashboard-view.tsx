@@ -46,7 +46,6 @@ export function DashboardView({
 
   return (
     <div className="space-y-8">
-      {/* Welcome & Action Banner - Flat Design */}
       <div className="bg-[#0D9488] rounded-2xl p-6 sm:p-8 text-white border border-[#0F766E] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
         <div>
           <span className="inline-block text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-md bg-white/15 text-teal-50 mb-3">
@@ -78,7 +77,6 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* Overdue Warning Alert */}
       {!isLoading && stats && stats.overdueTasks > 0 && (
         <div className="flex items-center gap-3 p-4 bg-orange-50 border border-orange-200 rounded-xl text-orange-900 text-sm">
           <AlertTriangle className="w-5 h-5 text-[#EA580C] shrink-0" />
@@ -99,7 +97,6 @@ export function DashboardView({
         </div>
       )}
 
-      {/* Stat Cards Grid */}
       <div>
         <h3 className="text-base font-bold text-[#134E4A] mb-4">
           Task Statistics Overview
@@ -113,7 +110,6 @@ export function DashboardView({
           </div>
         ) : stats ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {/* Total Tasks */}
             <div className="bg-white p-6 rounded-xl border border-teal-200/80 hover:border-[#0D9488] transition-colors duration-150 flex items-center justify-between">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -128,7 +124,6 @@ export function DashboardView({
               </div>
             </div>
 
-            {/* Completed Tasks */}
             <div className="bg-white p-6 rounded-xl border border-teal-200/80 hover:border-emerald-500 transition-colors duration-150 flex items-center justify-between">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -143,7 +138,6 @@ export function DashboardView({
               </div>
             </div>
 
-            {/* In Progress Tasks */}
             <div className="bg-white p-6 rounded-xl border border-teal-200/80 hover:border-amber-500 transition-colors duration-150 flex items-center justify-between">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -158,7 +152,6 @@ export function DashboardView({
               </div>
             </div>
 
-            {/* Pending Tasks */}
             <div className="bg-white p-6 rounded-xl border border-teal-200/80 hover:border-slate-400 transition-colors duration-150 flex items-center justify-between">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -173,7 +166,6 @@ export function DashboardView({
               </div>
             </div>
 
-            {/* Overdue Tasks */}
             <div className="bg-white p-6 rounded-xl border border-teal-200/80 hover:border-[#EA580C] transition-colors duration-150 flex items-center justify-between">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -198,7 +190,6 @@ export function DashboardView({
               </div>
             </div>
 
-            {/* Completion Rate */}
             <div className="bg-white p-6 rounded-xl border border-teal-200/80 hover:border-[#0D9488] transition-colors duration-150 flex flex-col justify-between">
               <div className="flex items-center justify-between">
                 <div>
@@ -214,7 +205,6 @@ export function DashboardView({
                 </div>
               </div>
 
-              {/* Progress Bar */}
               <div className="w-full bg-[#E8F1F4] rounded-full h-2 mt-4 overflow-hidden">
                 <div
                   className="bg-[#0D9488] h-2 rounded-full transition-all duration-300"

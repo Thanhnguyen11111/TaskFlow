@@ -66,7 +66,6 @@ export function TaskDetailModal({
           </p>
         </div>
 
-        {/* Tags */}
         {task.tags && task.tags.length > 0 && (
           <div>
             <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1.5">

@@ -27,7 +27,6 @@ function isAuthEndpoint(url?: string): boolean {
   );
 }
 
-// Response Interceptor: Handle 401 Unauthorized with Refresh Token Rotation
 apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError<{ message?: string | string[]; error?: string }>) => {

@@ -13,10 +13,8 @@ async function bootstrap() {
 
   app.use(cookieParser());
 
-  // Global prefix for all REST endpoints
   app.setGlobalPrefix('api');
 
-  // Enable CORS
   app.enableCors({
     origin: corsOrigin,
     credentials: true,
@@ -24,7 +22,6 @@ async function bootstrap() {
     allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
   });
 
-  // Global validation pipe
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

@@ -20,7 +20,6 @@ export function TaskFilterBar({
   return (
     <div className="bg-white p-4 rounded-xl border border-teal-200/80 space-y-3">
       <div className="flex flex-col md:flex-row gap-3">
-        {/* Search Input */}
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
@@ -32,7 +31,6 @@ export function TaskFilterBar({
           />
         </div>
 
-        {/* Status Filter */}
         <div className="w-full md:w-44">
           <select
             value={filters.status || ''}
@@ -51,7 +49,6 @@ export function TaskFilterBar({
           </select>
         </div>
 
-        {/* Priority Filter */}
         <div className="w-full md:w-44">
           <select
             value={filters.priority || ''}
@@ -70,7 +67,6 @@ export function TaskFilterBar({
           </select>
         </div>
 
-        {/* Tag Filter */}
         {tags.length > 0 && (
           <div className="w-full md:w-44">
             <select
@@ -90,7 +86,6 @@ export function TaskFilterBar({
           </div>
         )}
 
-        {/* Sort By */}
         <div className="w-full md:w-48">
           <select
             value={`${filters.sortBy || 'createdAt'}_${filters.sortOrder || 'desc'}`}
@@ -113,7 +108,6 @@ export function TaskFilterBar({
           </select>
         </div>
 
-        {/* Reset Button */}
         <button
           onClick={onReset}
           title="Reset filters"

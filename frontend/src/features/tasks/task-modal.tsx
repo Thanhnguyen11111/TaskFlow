@@ -50,7 +50,6 @@ export function TaskModal({
 }: TaskModalProps) {
   const isEditing = !!task;
 
-  // Tag states
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [newTagName, setNewTagName] = useState('');
@@ -74,7 +73,6 @@ export function TaskModal({
     },
   });
 
-  // Fetch tags when modal opens
   useEffect(() => {
     if (isOpen) {
       tagService.getTags().then(setAllTags).catch(() => {});
@@ -123,7 +121,6 @@ export function TaskModal({
       setSelectedTagIds((prev) => [...prev, created.id]);
       setNewTagName('');
     } catch {
-      // tag already exists or server error — silently ignore
     } finally {
       setIsCreatingTag(false);
     }
@@ -208,7 +205,6 @@ export function TaskModal({
           />
         </div>
 
-        {/* Tags Section */}
         <div>
           <button
             type="button"
@@ -227,7 +223,6 @@ export function TaskModal({
             </span>
           </button>
 
-          {/* Selected tags preview (always visible) */}
           {selectedTagIds.length > 0 && !isTagsExpanded && (
             <div className="flex flex-wrap gap-1 mb-2">
               {allTags
@@ -246,7 +241,6 @@ export function TaskModal({
 
           {isTagsExpanded && (
             <div className="border border-gray-200 rounded-lg p-3 space-y-3 bg-gray-50">
-              {/* Existing tags list */}
               {allTags.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
                   {allTags.map((tag) => {
@@ -285,7 +279,6 @@ export function TaskModal({
                 </p>
               )}
 
-              {/* Create new tag inline form */}
               <div className="border-t border-gray-200 pt-2">
                 <p className="text-xs text-gray-500 font-medium mb-2">
                   Create new tag
@@ -305,7 +298,6 @@ export function TaskModal({
                     maxLength={50}
                     className="flex-1 px-2.5 py-1.5 text-xs border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
                   />
-                  {/* Color swatches */}
                   <div className="flex items-center gap-1">
                     {DEFAULT_COLORS.map((c) => (
                       <button

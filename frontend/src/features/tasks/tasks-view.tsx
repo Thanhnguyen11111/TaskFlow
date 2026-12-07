@@ -59,7 +59,6 @@ export function TasksView({
     sortOrder: 'desc',
   });
 
-  // Modal States
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [deletingTask, setDeletingTask] = useState<Task | null>(null);
@@ -67,7 +66,6 @@ export function TasksView({
 
   const toast = useToast();
 
-  // Fetch user tags on mount
   useEffect(() => {
     tagService.getTags().then(setUserTags).catch(() => {});
   }, []);
@@ -114,7 +112,6 @@ export function TasksView({
     });
   };
 
-  // Create Task
   const handleCreateTask = async (data: any) => {
     try {
       setIsSubmitting(true);
@@ -131,7 +128,6 @@ export function TasksView({
     }
   };
 
-  // Edit Task
   const handleUpdateTask = async (data: any) => {
     if (!editingTask) return;
     try {
@@ -148,14 +144,11 @@ export function TasksView({
     }
   };
 
-  // Status Change with Optimistic UI Update
   const handleStatusChange = async (task: Task, newStatus: TaskStatus) => {
     if (task.status === newStatus) return;
 
-    // Save previous state for potential rollback
     const previousTasksData = tasksData;
 
-    // 1. Optimistic Update in local state
     setTasksData((prev) => {
       if (!prev) return prev;
       return {
@@ -167,23 +160,19 @@ export function TasksView({
     });
 
     try {
-      // 2. Persist to Backend API
       await taskService.updateStatus(task.id, newStatus);
       toast.success(`Moved to ${newStatus.replace('_', ' ')}`);
     } catch (error) {
-      // 3. Rollback on failure
       setTasksData(previousTasksData);
       toast.error(`Failed to update status: ${getErrorMessage(error)}`);
     }
   };
 
-  // Quick Add from Kanban Column
   const handleQuickAdd = (status: TaskStatus) => {
     setCreateInitialStatus(status);
     setIsCreateOpen(true);
   };
 
-  // Delete Task
   const handleDeleteTask = async () => {
     if (!deletingTask) return;
     try {
@@ -201,7 +190,6 @@ export function TasksView({
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-[#134E4A]">
@@ -213,7 +201,6 @@ export function TasksView({
         </div>
 
         <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
-          {/* View Mode Switcher (List vs Kanban Board) */}
           <div className="flex items-center bg-[#E8F1F4] p-1 rounded-lg border border-teal-200">
             <button
               onClick={() => handleViewModeChange('list')}
@@ -252,7 +239,6 @@ export function TasksView({
         </div>
       </div>
 
-      {/* Filter and Search Bar */}
       <TaskFilterBar
         filters={filters}
         onFilterChange={handleFilterChange}
@@ -260,7 +246,6 @@ export function TasksView({
         tags={userTags}
       />
 
-      {/* Main Task View: Kanban vs List */}
       {viewMode === 'board' ? (
         isLoading ? (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -283,7 +268,6 @@ export function TasksView({
           />
         )
       ) : (
-        /* List View */
         <div className="space-y-3">
           {isLoading ? (
             Array.from({ length: 4 }).map((_, i) => <TaskRowSkeleton key={i} />)
@@ -330,7 +314,6 @@ export function TasksView({
         </div>
       )}
 
-      {/* Pagination Controls (Only in List View) */}
       {viewMode === 'list' && tasksData && tasksData.meta.totalPages > 1 && (
         <div className="flex items-center justify-between border-t border-gray-200 pt-4 px-2">
           <p className="text-xs text-gray-500">
@@ -366,7 +349,6 @@ export function TasksView({
         </div>
       )}
 
-      {/* Create Task Modal */}
       <TaskModal
         isOpen={isCreateOpen}
         onClose={() => {
@@ -378,7 +360,6 @@ export function TasksView({
         isLoading={isSubmitting}
       />
 
-      {/* Edit Task Modal */}
       <TaskModal
         isOpen={!!editingTask}
         onClose={() => setEditingTask(null)}
@@ -387,7 +368,6 @@ export function TasksView({
         isLoading={isSubmitting}
       />
 
-      {/* Task Details Modal */}
       <TaskDetailModal
         isOpen={!!selectedTask}
         onClose={() => setSelectedTask(null)}
@@ -396,7 +376,6 @@ export function TasksView({
         onDelete={(t) => setDeletingTask(t)}
       />
 
-      {/* Delete Confirmation Dialog */}
       <ConfirmDialog
         isOpen={!!deletingTask}
         onClose={() => setDeletingTask(null)}

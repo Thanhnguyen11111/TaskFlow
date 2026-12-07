@@ -30,7 +30,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const initSession = async () => {
       try {
-        // Clear legacy localStorage keys if present
         localStorage.removeItem('taskflow_token');
         localStorage.removeItem('taskflow_user');
 
@@ -72,7 +71,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await authService.logout();
     } catch {
-      // Ignore error if session already expired
     } finally {
       setUser(null);
       router.push('/login');
