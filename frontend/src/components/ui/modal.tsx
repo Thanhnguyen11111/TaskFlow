@@ -52,10 +52,10 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`w-full max-h-[calc(100dvh-2rem)] overflow-y-auto ${maxWidthStyles[maxWidth]} bg-[var(--surface)] rounded-[14px] border border-[var(--edge-strong)]`}
+        className={`flex w-full max-h-[calc(100dvh-2rem)] flex-col overflow-hidden ${maxWidthStyles[maxWidth]} bg-[var(--surface)] rounded-[14px] border border-[var(--edge-strong)]`}
         style={{ boxShadow: 'var(--sh-lg)' }}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--edge)]">
+        <div className="flex shrink-0 items-center justify-between px-6 py-4 border-b border-[var(--edge)]">
           <div>
             <h3 id={titleId} className="text-lg font-extrabold tracking-tight text-[var(--ink)]">
               {title}
@@ -71,7 +71,7 @@ export function Modal({
             <X className="w-5 h-5" />
           </button>
         </div>
-        <div className="p-6">{children}</div>
+        <div className="min-h-0 overflow-y-auto overscroll-y-contain p-6">{children}</div>
       </div>
     </div>
   );

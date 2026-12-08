@@ -127,7 +127,7 @@ export function TaskDetailModal({
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Task Details" maxWidth="md">
-      <div className="space-y-5 max-h-[75vh] overflow-y-auto pr-1">
+      <div className="space-y-5">
         <div>
           <div className="flex items-center gap-2 mb-2">
             <StatusBadge status={task.status} />
