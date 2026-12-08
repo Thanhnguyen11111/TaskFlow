@@ -126,7 +126,7 @@ export function TaskDetailModal({
       : 0;
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Task Details" maxWidth="md">
+    <Modal isOpen={isOpen} onClose={onClose} title="Task Details" maxWidth="2xl">
       <div className="space-y-5">
         <div>
           <div className="flex items-center gap-2 mb-2">
