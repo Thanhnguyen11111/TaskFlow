@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   UnauthorizedException,
@@ -10,6 +11,8 @@ import * as crypto from 'crypto';
 import { UsersService } from '../users/users.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { JwtPayload } from './strategies/jwt.strategy';
 
 export interface AuthTokens {
@@ -143,6 +146,25 @@ export class AuthService {
       throw new UnauthorizedException('User not found');
     }
     return user;
+  }
+
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    const name = dto.name.trim();
+    if (name.length < 2) throw new BadRequestException('Name must contain at least 2 characters');
+    return this.usersService.updateName(userId, name);
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    const user = await this.usersService.findByIdRaw(userId);
+    if (!user || !(await bcrypt.compare(dto.currentPassword, user.password))) {
+      throw new BadRequestException('Current password is incorrect');
+    }
+    if (Buffer.byteLength(dto.newPassword, 'utf8') > 72) {
+      throw new BadRequestException('New password must be at most 72 UTF-8 bytes');
+    }
+    const password = await bcrypt.hash(dto.newPassword, 10);
+    const result = await this.usersService.changePassword(userId, user.password, password);
+    if (result.count !== 1) throw new ConflictException('Password changed. Please try again.');
   }
 
   private async issueAndStoreTokens(

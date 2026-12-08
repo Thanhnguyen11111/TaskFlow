@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, CheckSquare, PlusCircle } from 'lucide-react';
+import { LayoutDashboard, CheckSquare, PlusCircle, Settings, Users } from 'lucide-react';
 
 export function Sidebar({
   onOpenCreateModal,
@@ -24,6 +24,18 @@ export function Sidebar({
       href: '/tasks',
       icon: CheckSquare,
       swatch: 'var(--mint)',
+    },
+    {
+      label: 'Workspaces',
+      href: '/workspaces',
+      icon: Users,
+      swatch: 'var(--blue)',
+    },
+    {
+      label: 'Settings',
+      href: '/settings',
+      icon: Settings,
+      swatch: 'var(--yellow)',
     },
   ];
 
@@ -54,7 +66,7 @@ export function Sidebar({
         </p>
         <nav className="space-y-1">
           {navItems.map((item) => {
-            const isActive = pathname === item.href;
+            const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
             const Icon = item.icon;
             return (
               <Link
@@ -89,7 +101,7 @@ export function Sidebar({
             className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-[var(--yellow)] text-[var(--on-cat)] text-[13px] font-extrabold rounded-[10px] border border-[var(--edge-strong)] jk-tactile"
           >
             <PlusCircle className="w-4 h-4" />
-            New Task
+            {pathname.startsWith('/workspaces') ? 'New Personal Task' : 'New Task'}
           </button>
         )}
         <div className="text-[11px] text-[var(--ink-4)] flex items-center justify-between px-1 font-mono">

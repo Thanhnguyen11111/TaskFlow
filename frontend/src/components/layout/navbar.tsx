@@ -5,26 +5,29 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '../../hooks/use-auth';
 import { useTheme } from '../../hooks/use-theme';
-import { LogOut, Moon, Search, Sun } from 'lucide-react';
+import { CheckSquare, LogOut, Moon, Search, Settings, Sun, Users } from 'lucide-react';
+import { NotificationBell } from './notification-bell';
 
 export function Navbar({ onOpenCommandPalette }: { onOpenCommandPalette?: () => void }) {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const pathname = usePathname();
 
-  const pageTitle = pathname?.includes('/tasks') ? 'My Tasks' : 'Dashboard';
+  const pageTitle = pathname.startsWith('/workspaces')
+    ? 'Workspaces'
+    : pathname === '/settings' ? 'Settings' : pathname === '/tasks' ? 'My Tasks' : 'Dashboard';
 
   return (
-    <header className="h-14 bg-[var(--paper)]/95 backdrop-blur-sm border-b border-[var(--edge)] sticky top-0 z-40 px-4 sm:px-6 flex items-center justify-between">
+    <header className="h-14 bg-[var(--paper)]/95 backdrop-blur-sm border-b border-[var(--edge)] sticky top-0 z-40 px-2 sm:px-6 flex items-center justify-between">
       <div className="flex items-center gap-3">
-        <Link href="/dashboard" className="flex items-center gap-2.5 md:hidden">
+        <Link href="/dashboard" aria-label="Dashboard" className="flex items-center gap-2.5 md:hidden">
           <div className="grid grid-cols-2 gap-0.5 p-1 rounded-[8px] bg-[var(--surface)] border border-[var(--edge)]">
             <span className="w-2.5 h-2.5 rounded-[2px] bg-[var(--yellow)]" />
             <span className="w-2.5 h-2.5 rounded-[2px] bg-[var(--mint)]" />
             <span className="w-2.5 h-2.5 rounded-[2px] bg-[var(--blue)]" />
             <span className="w-2.5 h-2.5 rounded-[2px] bg-[var(--coral)]" />
           </div>
-          <span className="text-sm font-extrabold tracking-tight uppercase text-[var(--ink)]">
+          <span className="hidden min-[400px]:inline text-sm font-extrabold tracking-tight uppercase text-[var(--ink)]">
             TaskFlow
           </span>
         </Link>
@@ -36,7 +39,7 @@ export function Navbar({ onOpenCommandPalette }: { onOpenCommandPalette?: () => 
         </div>
       </div>
 
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-1.5 sm:gap-2.5">
         {onOpenCommandPalette && (
           <button
             onClick={onOpenCommandPalette}
@@ -50,10 +53,16 @@ export function Navbar({ onOpenCommandPalette }: { onOpenCommandPalette?: () => 
           </button>
         )}
 
-        <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[var(--mint)]/20 text-[var(--mint)] border border-[var(--mint)]/35">
-          <span className="w-1.5 h-1.5 rounded-full bg-[var(--mint)]" />
-          Synced
-        </span>
+        <Link href="/tasks" aria-label="My Tasks" className="md:hidden p-2 rounded-[9px] border border-[var(--edge)]">
+          <CheckSquare className="w-4 h-4" />
+        </Link>
+        <Link href="/workspaces" aria-label="Workspaces" className="md:hidden p-2 rounded-[9px] border border-[var(--edge)]">
+          <Users className="w-4 h-4" />
+        </Link>
+        <Link href="/settings" aria-label="Settings" className="md:hidden p-2 rounded-[9px] border border-[var(--edge)]">
+          <Settings className="w-4 h-4" />
+        </Link>
+        <NotificationBell />
 
         <button
           onClick={toggleTheme}
@@ -82,7 +91,7 @@ export function Navbar({ onOpenCommandPalette }: { onOpenCommandPalette?: () => 
               </p>
             </div>
             <button
-              onClick={logout}
+              onClick={() => logout()}
               title="Logout"
               className="p-2 text-[var(--ink-3)] hover:text-[var(--danger)] rounded-[9px] hover:bg-[var(--danger-soft)] transition-colors ml-0.5"
             >

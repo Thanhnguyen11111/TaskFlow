@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateTagDto } from './dto/create-tag.dto';
+import { UpdateTagDto } from './dto/update-tag.dto';
 
 @Injectable()
 export class TagsService {
@@ -39,6 +40,43 @@ export class TagsService {
     return this.prisma.tag.findMany({
       where: { userId },
       orderBy: { name: 'asc' },
+      include: {
+        _count: {
+          select: { tasks: true },
+        },
+      },
+    });
+  }
+
+  async update(userId: string, id: string, updateTagDto: UpdateTagDto) {
+    const existing = await this.prisma.tag.findFirst({
+      where: { id, userId },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Tag with ID "${id}" not found`);
+    }
+
+    const nextName = updateTagDto.name?.trim();
+    if (nextName && nextName !== existing.name) {
+      const duplicate = await this.prisma.tag.findUnique({
+        where: {
+          userId_name: {
+            userId,
+            name: nextName,
+          },
+        },
+      });
+      if (duplicate) {
+        throw new ConflictException(`Tag "${nextName}" already exists`);
+      }
+    }
+
+    return this.prisma.tag.update({
+      where: { id },
+      data: {
+        ...(nextName && { name: nextName }),
+        ...(updateTagDto.color && { color: updateTagDto.color }),
+      },
       include: {
         _count: {
           select: { tasks: true },

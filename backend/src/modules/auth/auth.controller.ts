@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Patch,
   Post,
   Req,
   Res,
@@ -14,6 +15,8 @@ import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { Public } from '../../common/decorators/public.decorator';
 import {
   CurrentUser,
@@ -97,6 +100,22 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async getProfile(@CurrentUser() user: CurrentUserData) {
     return this.authService.getProfile(user.id);
+  }
+
+  @Patch('profile')
+  updateProfile(@CurrentUser('id') id: string, @Body() body: UpdateProfileDto) {
+    return this.authService.updateProfile(id, body);
+  }
+
+  @Patch('password')
+  async changePassword(
+    @CurrentUser('id') id: string,
+    @Body() body: ChangePasswordDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.authService.changePassword(id, body);
+    this.clearAuthCookies(res);
+    return { message: 'Password changed successfully' };
   }
 
   private setAuthCookies(

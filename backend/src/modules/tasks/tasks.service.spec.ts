@@ -6,40 +6,48 @@ import { PrismaService } from '../../prisma/prisma.service';
 describe('TasksService', () => {
   let service: TasksService;
   let prisma: {
+    $transaction: jest.Mock;
     task: {
       create: jest.Mock;
       findFirst: jest.Mock;
       update: jest.Mock;
-      delete: jest.Mock;
+      deleteMany: jest.Mock;
     };
     tag: {
       count: jest.Mock;
     };
     subtask: {
-      count: jest.Mock;
       create: jest.Mock;
       findFirst: jest.Mock;
       update: jest.Mock;
     };
+    project: { findFirst: jest.Mock };
+    workspaceMember: { findFirst: jest.Mock };
+    taskActivity: { create: jest.Mock };
+    notification: { create: jest.Mock; deleteMany: jest.Mock };
   };
 
   beforeEach(async () => {
     prisma = {
+      $transaction: jest.fn((work) => work(prisma)),
       task: {
         create: jest.fn(),
         findFirst: jest.fn(),
         update: jest.fn(),
-        delete: jest.fn(),
+        deleteMany: jest.fn(),
       },
       tag: {
         count: jest.fn(),
       },
       subtask: {
-        count: jest.fn(),
         create: jest.fn(),
         findFirst: jest.fn(),
         update: jest.fn(),
       },
+      project: { findFirst: jest.fn() },
+      workspaceMember: { findFirst: jest.fn() },
+      taskActivity: { create: jest.fn() },
+      notification: { create: jest.fn(), deleteMany: jest.fn() },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -93,7 +101,7 @@ describe('TasksService', () => {
 
   it('should add and toggle a subtask for an owned task', async () => {
     prisma.task.findFirst.mockResolvedValue({ id: 'task-1', userId: 'user-1' });
-    prisma.subtask.count.mockResolvedValue(0);
+    prisma.subtask.findFirst.mockResolvedValueOnce(null);
     prisma.subtask.create.mockResolvedValue({
       id: 'sub-1',
       title: 'Step 1',
@@ -114,5 +122,104 @@ describe('TasksService', () => {
       isCompleted: true,
     });
     expect(updated.isCompleted).toBe(true);
+    expect(prisma.taskActivity.create).toHaveBeenCalledWith({
+      data: { taskId: 'task-1', kind: 'SUBTASK', message: 'Completed checklist step “Step 1”' },
+    });
+  });
+
+  it('rejects assigning a project task to someone outside the project workspace', async () => {
+    prisma.project.findFirst.mockResolvedValue({ workspaceId: 'workspace-1' });
+    prisma.workspaceMember.findFirst.mockResolvedValue(null);
+    await expect(service.create('user-1', {
+      title: 'Project task', projectId: 'project-1', assigneeId: 'foreign-member',
+    })).rejects.toThrow(BadRequestException);
+    expect(prisma.workspaceMember.findFirst).toHaveBeenCalledWith({
+      where: { id: 'foreign-member', workspaceId: 'workspace-1' },
+      select: { id: true },
+    });
+    expect(prisma.task.create).not.toHaveBeenCalled();
+  });
+
+  it('requires project membership even when the viewer created the project task', async () => {
+    prisma.task.findFirst.mockResolvedValue(null);
+    await expect(service.findOne('former-member', 'task-1')).rejects.toThrow(NotFoundException);
+    expect(prisma.task.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        id: 'task-1',
+        OR: [
+          { userId: 'former-member', projectId: null },
+          { project: { workspace: { members: { some: { userId: 'former-member' } } } } },
+        ],
+      },
+    }));
+  });
+
+  it('notifies the new assignee and clears the former deadline reminder when reassigning', async () => {
+    const task = { id: 'task-1', status: 'TODO', projectId: 'project-1', assigneeId: 'old-member' };
+    prisma.task.findFirst.mockResolvedValue(task);
+    prisma.project.findFirst.mockResolvedValue({ workspaceId: 'workspace-1' });
+    prisma.workspaceMember.findFirst.mockResolvedValue({ id: 'new-member' });
+    prisma.task.update.mockResolvedValue({
+      ...task, assigneeId: 'new-member', assignee: { user: { id: 'new-user' } },
+    });
+
+    await service.update('editor', task.id, { assigneeId: 'new-member' });
+
+    expect(prisma.notification.deleteMany).toHaveBeenCalledWith({ where: { taskId: task.id, kind: 'DEADLINE' } });
+    expect(prisma.notification.create).toHaveBeenCalledWith({
+      data: { taskId: task.id, recipientId: 'new-user', actorId: 'editor', kind: 'ASSIGNMENT' },
+    });
+  });
+
+  it('keeps the current deadline reminder when editing only the title', async () => {
+    const task = { id: 'task-1', status: 'TODO', dueDate: new Date('2027-01-01T00:00:00Z') };
+    prisma.task.findFirst.mockResolvedValue(task);
+    prisma.task.update.mockResolvedValue({ ...task, title: 'Updated title' });
+
+    await service.update('editor', task.id, { title: 'Updated title' });
+
+    expect(prisma.notification.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.notification.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps a local month-end deadline when the UTC date falls in the next month', async () => {
+    const task = {
+      id: 'task-1',
+      userId: 'user-1',
+      title: 'Monthly review',
+      status: 'TODO',
+      priority: 'HIGH',
+      dueDate: new Date('2026-02-01T07:59:59Z'),
+      recurrence: 'MONTHLY',
+      recurrenceTimeZone: 'America/Los_Angeles',
+      tags: [],
+      subtasks: [{ title: 'Gather numbers', position: 0, isCompleted: true }],
+    };
+    prisma.task.findFirst.mockResolvedValue(task);
+    prisma.task.update.mockResolvedValue({ ...task, status: 'DONE' });
+
+    await service.updateStatus('user-1', task.id, { status: 'DONE' });
+
+    expect(prisma.task.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        dueDate: new Date('2026-03-01T07:59:59Z'),
+        recurrenceDay: 31,
+        subtasks: { create: [{ title: 'Gather numbers', position: 0 }] },
+      }),
+    });
+    expect(prisma.task.update).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { id: task.id },
+      data: { nextOccurrenceCreated: true },
+    }));
+  });
+
+  it('does not generate another occurrence after reopening and recompleting a task', async () => {
+    const task = {
+      id: 'task-1', status: 'TODO', recurrence: 'DAILY', nextOccurrenceCreated: true,
+    };
+    prisma.task.findFirst.mockResolvedValue(task);
+    prisma.task.update.mockResolvedValue({ ...task, status: 'DONE' });
+    await service.updateStatus('user-1', task.id, { status: 'DONE' });
+    expect(prisma.task.create).not.toHaveBeenCalled();
   });
 });

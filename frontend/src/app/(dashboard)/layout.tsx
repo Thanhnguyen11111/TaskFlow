@@ -10,13 +10,15 @@ import { TaskModal } from '../../features/tasks/task-modal';
 import { taskService } from '../../services/task.service';
 import { useToast } from '../../components/ui/toast';
 import { getErrorMessage } from '../../lib/api-client';
+import { FocusTimerProvider } from '../../features/tasks/focus-timer';
+import { CreateTaskInput } from '../../types';
 
 export default function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
   const [isCreateOpen, setIsCreateOpen] = useState<boolean>(false);
   const [isPaletteOpen, setIsPaletteOpen] = useState<boolean>(false);
@@ -40,7 +42,7 @@ export default function DashboardLayout({
     }
   }, [isAuthenticated, isLoading, router]);
 
-  if (isLoading || !isAuthenticated) {
+  if (isLoading || !user) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--paper)]">
         <div className="w-8 h-8 border-4 border-[var(--yellow)] border-t-transparent rounded-full animate-spin" />
@@ -48,13 +50,12 @@ export default function DashboardLayout({
     );
   }
 
-  const handleGlobalCreateTask = async (data: any) => {
+  const handleGlobalCreateTask = async (data: CreateTaskInput) => {
     try {
       setIsSubmitting(true);
       await taskService.createTask(data);
       toast.success('Task created successfully!');
       setIsCreateOpen(false);
-      window.location.reload();
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
@@ -63,27 +64,29 @@ export default function DashboardLayout({
   };
 
   return (
-    <div className="min-h-screen bg-[var(--paper)] flex flex-col">
-      <Navbar onOpenCommandPalette={() => setIsPaletteOpen(true)} />
-      <div className="flex-1 flex w-full">
-        <Sidebar onOpenCreateModal={() => setIsCreateOpen(true)} />
-        <main className="flex-1 p-4 sm:p-8 max-w-6xl mx-auto w-full overflow-y-auto">
-          {children}
-        </main>
+    <FocusTimerProvider userId={user.id} key={user.id}>
+      <div className="min-h-screen bg-[var(--paper)] flex flex-col">
+        <Navbar onOpenCommandPalette={() => setIsPaletteOpen(true)} />
+        <div className="flex-1 flex w-full">
+          <Sidebar onOpenCreateModal={() => setIsCreateOpen(true)} />
+          <main className="flex-1 min-w-0 p-4 sm:p-8 max-w-6xl mx-auto w-full overflow-y-auto">
+            {children}
+          </main>
+        </div>
+
+        <CommandPalette
+          isOpen={isPaletteOpen}
+          onClose={() => setIsPaletteOpen(false)}
+          onOpenCreateModal={() => setIsCreateOpen(true)}
+        />
+
+        <TaskModal
+          isOpen={isCreateOpen}
+          onClose={() => setIsCreateOpen(false)}
+          onSubmit={handleGlobalCreateTask}
+          isLoading={isSubmitting}
+        />
       </div>
-
-      <CommandPalette
-        isOpen={isPaletteOpen}
-        onClose={() => setIsPaletteOpen(false)}
-        onOpenCreateModal={() => setIsCreateOpen(true)}
-      />
-
-      <TaskModal
-        isOpen={isCreateOpen}
-        onClose={() => setIsCreateOpen(false)}
-        onSubmit={handleGlobalCreateTask}
-        isLoading={isSubmitting}
-      />
-    </div>
+    </FocusTimerProvider>
   );
 }

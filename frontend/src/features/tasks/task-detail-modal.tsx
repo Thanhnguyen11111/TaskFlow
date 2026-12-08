@@ -8,6 +8,7 @@ import {
   Edit2,
   Plus,
   Trash2,
+  Timer,
   X,
 } from 'lucide-react';
 import { Modal } from '../../components/ui/modal';
@@ -18,6 +19,8 @@ import { Subtask, Task } from '../../types';
 import { taskService } from '../../services/task.service';
 import { useToast } from '../../components/ui/toast';
 import { getErrorMessage } from '../../lib/api-client';
+import { TaskTimeline } from './task-timeline';
+import { useStartFocus } from './focus-timer';
 
 export interface TaskDetailModalProps {
   isOpen: boolean;
@@ -39,6 +42,9 @@ export function TaskDetailModal({
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
   const [isAdding, setIsAdding] = useState(false);
+  const [isUpdatingChecklist, setIsUpdatingChecklist] = useState(false);
+  const [activityRevision, setActivityRevision] = useState(0);
+  const startFocus = useStartFocus();
   const toast = useToast();
 
   useEffect(() => {
@@ -56,7 +62,7 @@ export function TaskDetailModal({
   const handleAddSubtask = async (e: React.FormEvent) => {
     e.preventDefault();
     const title = newSubtaskTitle.trim();
-    if (!title || isAdding) return;
+    if (!title || isAdding || isUpdatingChecklist) return;
 
     try {
       setIsAdding(true);
@@ -71,33 +77,31 @@ export function TaskDetailModal({
   };
 
   const handleToggleSubtask = async (subtask: Subtask) => {
-    const nextCompleted = !subtask.isCompleted;
-    const prev = subtasks;
-    syncTask(
-      subtasks.map((s) =>
-        s.id === subtask.id ? { ...s, isCompleted: nextCompleted } : s,
-      ),
-    );
-
+    if (isUpdatingChecklist || isAdding) return;
+    setIsUpdatingChecklist(true);
     try {
-      await taskService.updateSubtask(task.id, subtask.id, {
-        isCompleted: nextCompleted,
+      const updated = await taskService.updateSubtask(task.id, subtask.id, {
+        isCompleted: !subtask.isCompleted,
       });
+      syncTask(subtasks.map((item) => item.id === updated.id ? updated : item));
+      setActivityRevision((value) => value + 1);
     } catch (error) {
-      syncTask(prev);
       toast.error(getErrorMessage(error));
+    } finally {
+      setIsUpdatingChecklist(false);
     }
   };
 
   const handleDeleteSubtask = async (subtaskId: string) => {
-    const prev = subtasks;
-    syncTask(subtasks.filter((s) => s.id !== subtaskId));
-
+    if (isUpdatingChecklist || isAdding) return;
+    setIsUpdatingChecklist(true);
     try {
       await taskService.deleteSubtask(task.id, subtaskId);
+      syncTask(subtasks.filter((item) => item.id !== subtaskId));
     } catch (error) {
-      syncTask(prev);
       toast.error(getErrorMessage(error));
+    } finally {
+      setIsUpdatingChecklist(false);
     }
   };
 
@@ -137,6 +141,12 @@ export function TaskDetailModal({
           <h2 className="text-xl font-extrabold tracking-tight text-[var(--ink)] leading-snug">
             {task.title}
           </h2>
+          <Button variant="outline" size="sm" className="mt-2" onClick={() => { startFocus(task); onClose(); }}>
+            <Timer className="w-4 h-4 mr-1.5" />
+            Start Focus
+          </Button>
+          {task.recurrence && <p className="mt-2 text-xs text-[var(--ink-3)]">Repeats {task.recurrence.toLowerCase()}</p>}
+          {task.projectId && <p className="mt-2 text-xs text-[var(--ink-3)]">Assignee · {task.assignee?.user.name ?? 'Unassigned'}</p>}
         </div>
 
         <div>
@@ -193,6 +203,8 @@ export function TaskDetailModal({
                   <button
                     type="button"
                     onClick={() => handleToggleSubtask(sub)}
+                    disabled={isUpdatingChecklist || isAdding}
+                    aria-pressed={sub.isCompleted}
                     aria-label={`Toggle ${sub.title}`}
                     className={`w-4 h-4 rounded-[5px] border flex items-center justify-center shrink-0 transition-colors ${
                       sub.isCompleted
@@ -215,6 +227,7 @@ export function TaskDetailModal({
                   <button
                     type="button"
                     onClick={() => handleDeleteSubtask(sub.id)}
+                    disabled={isUpdatingChecklist || isAdding}
                     title="Delete subtask"
                     className="p-1 text-[var(--ink-4)] hover:text-[var(--danger)] opacity-0 group-hover:opacity-100 transition-opacity"
                   >
@@ -236,7 +249,7 @@ export function TaskDetailModal({
             />
             <button
               type="submit"
-              disabled={!newSubtaskTitle.trim() || isAdding}
+              disabled={!newSubtaskTitle.trim() || isAdding || isUpdatingChecklist}
               className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold bg-[var(--yellow)] text-[var(--on-cat)] rounded-[9px] border border-[var(--edge-strong)] hover:brightness-95 disabled:opacity-50 transition-all"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -244,6 +257,8 @@ export function TaskDetailModal({
             </button>
           </form>
         </div>
+
+        {isOpen && <TaskTimeline key={task.id} taskId={task.id} revision={activityRevision} projectTask={!!task.projectId} />}
 
         <div className="grid grid-cols-2 gap-4 text-xs font-mono text-[var(--ink-3)] pt-3 border-t border-[var(--edge)]">
           <div className="flex items-center gap-2">

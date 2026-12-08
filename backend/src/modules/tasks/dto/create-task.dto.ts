@@ -5,11 +5,21 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsTimeZone,
+  IsUUID,
   MaxLength,
 } from 'class-validator';
-import { TaskPriority, TaskStatus } from '@prisma/client';
+import { TaskPriority, TaskRecurrence, TaskStatus } from '@prisma/client';
 
 export class CreateTaskDto {
+  @IsOptional()
+  @IsUUID()
+  projectId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  assigneeId?: string | null;
+
   @IsString()
   @IsNotEmpty({ message: 'Task title is required' })
   @MaxLength(255, { message: 'Title cannot exceed 255 characters' })
@@ -34,6 +44,15 @@ export class CreateTaskDto {
   @IsOptional()
   @IsISO8601({}, { message: 'Due date must be a valid ISO 8601 date string' })
   dueDate?: string;
+
+  @IsOptional()
+  @IsEnum(TaskRecurrence)
+  recurrence?: TaskRecurrence | null;
+
+  @IsOptional()
+  @IsTimeZone()
+  @MaxLength(100)
+  recurrenceTimeZone?: string;
 
   @IsOptional()
   @IsArray()

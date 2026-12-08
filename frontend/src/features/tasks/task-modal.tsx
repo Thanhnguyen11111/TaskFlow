@@ -1,26 +1,30 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Modal } from '../../components/ui/modal';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
-import { Tag, Task, TaskPriority, TaskStatus } from '../../types';
+import { CreateTaskInput, Tag, Task, TaskStatus, WorkspaceMember } from '../../types';
 import { tagService, CreateTagPayload } from '../../services/tag.service';
 import { TagBadge } from '../../components/ui/tag-badge';
+import { localDateKey } from '../../lib/task-dates';
 import { Plus, Tags } from 'lucide-react';
 
 const taskSchema = z.object({
   title: z
     .string()
+    .trim()
     .min(1, 'Task title is required')
     .max(255, 'Title cannot exceed 255 characters'),
   description: z.string().optional(),
   status: z.enum(['TODO', 'IN_PROGRESS', 'DONE']),
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH']),
-  dueDate: z.string().optional(),
+  dueDate: z.string(),
+  recurrence: z.enum(['', 'DAILY', 'WEEKLY', 'MONTHLY']),
+  assigneeId: z.union([z.string().uuid(), z.literal('')]).optional(),
 });
 
 type TaskFormData = z.infer<typeof taskSchema>;
@@ -28,9 +32,11 @@ type TaskFormData = z.infer<typeof taskSchema>;
 export interface TaskModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: TaskFormData & { tagIds?: string[] }) => Promise<void>;
+  onSubmit: (data: CreateTaskInput) => Promise<void>;
   task?: Task | null;
   initialStatus?: TaskStatus;
+  initialDueDate?: string;
+  members?: WorkspaceMember[];
   isLoading?: boolean;
 }
 
@@ -46,9 +52,12 @@ export function TaskModal({
   onSubmit,
   task,
   initialStatus = 'TODO',
+  initialDueDate = '',
+  members,
   isLoading = false,
 }: TaskModalProps) {
   const isEditing = !!task;
+  const assigneeInputId = useId();
 
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
@@ -69,15 +78,17 @@ export function TaskModal({
       description: '',
       status: initialStatus,
       priority: 'MEDIUM',
-      dueDate: '',
+      dueDate: initialDueDate,
+      recurrence: '',
+      assigneeId: '',
     },
   });
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !members) {
       tagService.getTags().then(setAllTags).catch(() => {});
     }
-  }, [isOpen]);
+  }, [isOpen, members]);
 
   useEffect(() => {
     if (task) {
@@ -86,7 +97,9 @@ export function TaskModal({
         description: task.description || '',
         status: task.status,
         priority: task.priority,
-        dueDate: task.dueDate ? task.dueDate.split('T')[0] : '',
+        dueDate: task.dueDate ? localDateKey(new Date(task.dueDate)) : '',
+        recurrence: task.recurrence ?? '',
+        assigneeId: task.assigneeId ?? '',
       });
       setSelectedTagIds(task.tags?.map((t) => t.id) ?? []);
     } else {
@@ -95,13 +108,15 @@ export function TaskModal({
         description: '',
         status: initialStatus,
         priority: 'MEDIUM',
-        dueDate: '',
+        dueDate: initialDueDate,
+        recurrence: '',
+        assigneeId: '',
       });
       setSelectedTagIds([]);
     }
     setNewTagName('');
     setIsTagsExpanded(false);
-  }, [task, initialStatus, reset, isOpen]);
+  }, [task, initialStatus, initialDueDate, reset, isOpen]);
 
   const toggleTag = (tagId: string) => {
     setSelectedTagIds((prev) =>
@@ -127,10 +142,19 @@ export function TaskModal({
   };
 
   const handleFormSubmit = async (data: TaskFormData) => {
+    const existingDate = task?.dueDate ? localDateKey(new Date(task.dueDate)) : '';
+    const dueDate = data.dueDate === existingDate
+      ? task?.dueDate ?? null
+      : data.dueDate ? new Date(data.dueDate + 'T23:59:59.999').toISOString() : null;
     await onSubmit({
       ...data,
-      dueDate: data.dueDate ? new Date(data.dueDate).toISOString() : undefined,
-      tagIds: selectedTagIds,
+      dueDate,
+      recurrence: data.recurrence || null,
+      recurrenceTimeZone: !task || dueDate !== task.dueDate || (data.recurrence && !task.recurrence)
+        ? Intl.DateTimeFormat().resolvedOptions().timeZone
+        : undefined,
+      tagIds: members ? undefined : selectedTagIds,
+      assigneeId: members ? data.assigneeId || null : undefined,
     });
   };
 
@@ -142,7 +166,7 @@ export function TaskModal({
       description={
         isEditing
           ? 'Update the details for this task.'
-          : 'Add a new task to your workspace.'
+          : members ? 'Add a new task to this project.' : 'Add a new task to your personal list.'
       }
       maxWidth="md"
     >
@@ -196,15 +220,35 @@ export function TaskModal({
           </div>
         </div>
 
-        <div>
+        <div className="grid grid-cols-2 gap-4">
           <Input
             label="Due Date"
             type="date"
             error={errors.dueDate?.message}
             {...register('dueDate')}
           />
+          <label className="block text-xs font-semibold text-[var(--ink-2)]">
+            Repeat
+            <select className="mt-1.5 block w-full rounded-[10px] border border-[var(--edge-strong)] bg-[var(--field)] px-3 py-2 text-sm" {...register('recurrence')}>
+              <option value="">Does not repeat</option>
+              <option value="DAILY">Daily</option>
+              <option value="WEEKLY">Weekly</option>
+              <option value="MONTHLY">Monthly</option>
+            </select>
+          </label>
         </div>
 
+        {members ? (
+          <div>
+            <label htmlFor={assigneeInputId} className="block text-xs font-semibold text-[var(--ink-2)]">Assignee</label>
+            <select id={assigneeInputId} className="mt-1.5 block w-full rounded-[10px] border border-[var(--edge-strong)] bg-[var(--field)] px-3 py-2 text-sm" {...register('assigneeId')}>
+              <option value="">Unassigned</option>
+              {members.map((member) => (
+                <option key={member.id} value={member.id}>{member.user.name} ({member.user.email})</option>
+              ))}
+            </select>
+          </div>
+        ) : (
         <div>
           <button
             type="button"
@@ -327,6 +371,7 @@ export function TaskModal({
             </div>
           )}
         </div>
+        )}
 
         <div className="flex items-center justify-end gap-3 pt-3 border-t border-[var(--edge)]">
           <Button

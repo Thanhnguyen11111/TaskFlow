@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   PlusCircle,
   CheckSquare,
@@ -9,17 +10,19 @@ import {
   FilterX,
   List,
   LayoutGrid,
+  CalendarDays,
+  Download,
 } from 'lucide-react';
-import { taskService } from '../../services/task.service';
+import { TASKS_CHANGED, taskService } from '../../services/task.service';
 import { tagService } from '../../services/tag.service';
 import {
   CreateTaskInput,
+  ProjectDetail,
   QueryTaskParams,
   Tag,
   Task,
   TaskListResponse,
   TaskStatus,
-  UpdateTaskInput,
 } from '../../types';
 import { TaskFilterBar } from './task-filter-bar';
 import { TaskItem } from './task-item';
@@ -32,47 +35,55 @@ import { TaskRowSkeleton } from '../../components/ui/skeleton';
 import { Button } from '../../components/ui/button';
 import { useToast } from '../../components/ui/toast';
 import { getErrorMessage } from '../../lib/api-client';
+import { CalendarView } from './calendar-view';
+import { downloadTasks } from './export-tasks';
+import { ProjectProgress } from './project-progress';
 
-export type ViewMode = 'list' | 'board';
+export type ViewMode = 'list' | 'board' | 'calendar';
+
+const VIEW_OPTIONS = [
+  { mode: 'list', label: 'List', Icon: List },
+  { mode: 'board', label: 'Board', Icon: LayoutGrid },
+  { mode: 'calendar', label: 'Calendar', Icon: CalendarDays },
+] as const;
 
 export function TasksView({
   isCreateOpen,
   setIsCreateOpen,
+  project,
 }: {
   isCreateOpen: boolean;
   setIsCreateOpen: (open: boolean) => void;
+  project?: ProjectDetail;
 }) {
+  const projectId = project?.id;
   const [tasksData, setTasksData] = useState<TaskListResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [createInitialStatus, setCreateInitialStatus] = useState<TaskStatus>('TODO');
   const [userTags, setUserTags] = useState<Tag[]>([]);
+  const [month, setMonth] = useState(() => new Date());
+  const [createDueDate, setCreateDueDate] = useState('');
+  const [checkedIds, setCheckedIds] = useState<string[]>([]);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [calendarTasks, setCalendarTasks] = useState<Task[]>([]);
+  const request = useRef(0);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const linkedTaskId = searchParams.get('task');
 
-  const [filters, setFilters] = useState<QueryTaskParams>(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      return {
-        page: 1,
-        limit: 8,
-        search: params.get('search') || '',
-        status: (params.get('status') as TaskStatus | '') || '',
-        priority: '',
-        tagId: '',
-        sortBy: 'createdAt',
-        sortOrder: 'desc',
-      };
-    }
-    return {
-      page: 1,
-      limit: 8,
-      search: '',
-      status: '',
-      priority: '',
-      tagId: '',
-      sortBy: 'createdAt',
-      sortOrder: 'desc',
-    };
-  });
+  const [filters, setFilters] = useState<QueryTaskParams>(() => ({
+    page: 1,
+    limit: 8,
+    search: searchParams.get('search') ?? '',
+    status: (searchParams.get('status') as TaskStatus | null) ?? '',
+    priority: '',
+    tagId: '',
+    sortBy: 'createdAt',
+    sortOrder: 'desc',
+  }));
 
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
@@ -82,26 +93,71 @@ export function TasksView({
   const toast = useToast();
 
   useEffect(() => {
-    tagService.getTags().then(setUserTags).catch(() => {});
-  }, []);
+    if (!projectId) tagService.getTags().then(setUserTags).catch(() => {});
+  }, [projectId]);
 
   const fetchTasks = useCallback(async () => {
+    const current = ++request.current;
+    setIsLoading(true);
     try {
-      setIsLoading(true);
-      const res = await taskService.getTasks(filters);
+      if (viewMode === 'calendar') {
+        const year = month.getFullYear();
+        const monthIndex = month.getMonth();
+        const tasks = await taskService.exportTasks({
+          ...filters,
+          projectId,
+          dueFrom: new Date(year, monthIndex, 1).toISOString(),
+          dueBefore: new Date(year, monthIndex + 1, 1).toISOString(),
+        });
+        if (current === request.current) setCalendarTasks(tasks);
+        return;
+      }
+      const res = await taskService.getTasks({ ...filters, projectId });
+      if (current !== request.current) return;
+      if (res.meta.page > res.meta.totalPages) {
+        setFilters((prev) => ({ ...prev, page: res.meta.totalPages }));
+      }
       setTasksData(res);
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      if (current === request.current) toast.error(getErrorMessage(error));
     } finally {
-      setIsLoading(false);
+      if (current === request.current) setIsLoading(false);
     }
-  }, [filters, toast]);
+  }, [filters, month, projectId, toast, viewMode]);
 
   useEffect(() => {
     fetchTasks();
+    window.addEventListener(TASKS_CHANGED, fetchTasks);
+    return () => {
+      request.current++;
+      window.removeEventListener(TASKS_CHANGED, fetchTasks);
+    };
   }, [fetchTasks]);
 
+  useEffect(() => {
+    if (!linkedTaskId) return;
+    let active = true;
+    taskService.getTaskById(linkedTaskId).then((task) => {
+      if (!active) return;
+      if ((task.projectId ?? undefined) === projectId) setSelectedTask(task);
+      else toast.error('This task belongs to another list');
+    }).catch((error) => {
+      if (active) toast.error(getErrorMessage(error));
+    });
+    return () => { active = false; };
+  }, [linkedTaskId, projectId, toast]);
+
+  const closeTask = () => {
+    setSelectedTask(null);
+    if (linkedTaskId) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete('task');
+      router.replace(params.size ? `${pathname}?${params}` : pathname, { scroll: false });
+    }
+  };
+
   const handleViewModeChange = (mode: ViewMode) => {
+    setCheckedIds([]);
     setViewMode(mode);
     setFilters((prev) => ({
       ...prev,
@@ -111,10 +167,12 @@ export function TasksView({
   };
 
   const handleFilterChange = (newFilters: Partial<QueryTaskParams>) => {
+    setCheckedIds([]);
     setFilters((prev) => ({ ...prev, ...newFilters }));
   };
 
   const handleResetFilters = () => {
+    setCheckedIds([]);
     setFilters({
       page: 1,
       limit: viewMode === 'board' ? 50 : 8,
@@ -127,15 +185,15 @@ export function TasksView({
     });
   };
 
-  const handleCreateTask = async (data: any) => {
+  const handleCreateTask = async (data: CreateTaskInput) => {
     try {
       setIsSubmitting(true);
-      await taskService.createTask(data as CreateTaskInput);
+      await taskService.createTask({ ...data, projectId });
       toast.success('Task created successfully!');
       setIsCreateOpen(false);
       setCreateInitialStatus('TODO');
-      tagService.getTags().then(setUserTags).catch(() => {});
-      fetchTasks();
+      setCreateDueDate('');
+      if (!projectId) tagService.getTags().then(setUserTags).catch(() => {});
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
@@ -143,15 +201,14 @@ export function TasksView({
     }
   };
 
-  const handleUpdateTask = async (data: any) => {
+  const handleUpdateTask = async (data: CreateTaskInput) => {
     if (!editingTask) return;
     try {
       setIsSubmitting(true);
-      await taskService.updateTask(editingTask.id, data as UpdateTaskInput);
+      await taskService.updateTask(editingTask.id, data);
       toast.success('Task updated successfully!');
       setEditingTask(null);
-      tagService.getTags().then(setUserTags).catch(() => {});
-      fetchTasks();
+      if (!projectId) tagService.getTags().then(setUserTags).catch(() => {});
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
@@ -162,29 +219,39 @@ export function TasksView({
   const handleStatusChange = async (task: Task, newStatus: TaskStatus) => {
     if (task.status === newStatus) return;
 
-    const previousTasksData = tasksData;
-
-    setTasksData((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        data: prev.data.map((t) =>
-          t.id === task.id ? { ...t, status: newStatus } : t,
-        ),
-      };
-    });
-
     try {
       await taskService.updateStatus(task.id, newStatus);
       toast.success(`Moved to ${newStatus.replace('_', ' ')}`);
     } catch (error) {
-      setTasksData(previousTasksData);
       toast.error(`Failed to update status: ${getErrorMessage(error)}`);
     }
   };
 
-  const handleQuickAdd = (status: TaskStatus) => {
+  const handleReschedule = async (task: Task, date: string) => {
+    if (!task.dueDate) return;
+    const [year, monthNumber, day] = date.split('-').map(Number);
+    const dueDate = new Date(task.dueDate);
+    dueDate.setFullYear(year, monthNumber - 1, day);
+
+    try {
+      const updated = await taskService.updateTask(task.id, {
+        dueDate: dueDate.toISOString(),
+        recurrenceTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      });
+      setCalendarTasks((tasks) => tasks.map((item) => item.id === task.id ? updated : item));
+      setMonth((current) => {
+        if (current !== month || (year === current.getFullYear() && monthNumber - 1 === current.getMonth())) return current;
+        return new Date(year, monthNumber - 1, 1);
+      });
+      toast.success('Deadline updated');
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
+
+  const handleQuickAdd = (status: TaskStatus, date = '') => {
     setCreateInitialStatus(status);
+    setCreateDueDate(date);
     setIsCreateOpen(true);
   };
 
@@ -195,7 +262,7 @@ export function TasksView({
       await taskService.deleteTask(deletingTask.id);
       toast.success('Task deleted successfully');
       setDeletingTask(null);
-      fetchTasks();
+      setCheckedIds((ids) => ids.filter((id) => id !== deletingTask.id));
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
@@ -203,56 +270,74 @@ export function TasksView({
     }
   };
 
+  const handleBulkAction = async (status?: TaskStatus) => {
+    if (checkedIds.length === 0 || isSubmitting) return;
+    try {
+      setIsSubmitting(true);
+      if (status) await taskService.bulkStatus(checkedIds, status, projectId);
+      else await taskService.bulkDelete(checkedIds, projectId);
+      toast.success(status ? 'Selected tasks updated' : 'Selected tasks deleted');
+      setCheckedIds([]);
+      setConfirmBulkDelete(false);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleExport = async (format: 'csv' | 'json') => {
+    try {
+      setIsExporting(true);
+      downloadTasks(await taskService.exportTasks({ ...filters, projectId }), format);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-[-0.03em] text-[var(--ink)]">
-            Tasks Management
+        <div className="min-w-0">
+          <h1 className="break-words text-2xl sm:text-3xl font-extrabold tracking-[-0.03em] text-[var(--ink)]">
+            {project?.name ?? 'My Tasks'}
           </h1>
-          <p className="text-sm text-[var(--ink-3)] mt-1">
-            Create, track, filter, and organize all your personal and team tasks.
-          </p>
+          {(!project || project.description) && (
+            <p className="mt-1 break-words text-sm text-[var(--ink-3)]">
+              {project ? project.description : 'Your personal tasks, in one place.'}
+            </p>
+          )}
         </div>
 
-        <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto sm:justify-end">
           <div className="flex items-center bg-[var(--surface-2)] p-1 rounded-[10px] border border-[var(--edge)]">
-            <button
-              onClick={() => handleViewModeChange('list')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-xs font-semibold transition-colors duration-150 ${
-                viewMode === 'list'
-                  ? 'bg-[var(--ink)] text-[var(--paper)]'
-                  : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
-              }`}
-            >
-              <List className="w-3.5 h-3.5" />
-              List
-            </button>
-            <button
-              onClick={() => handleViewModeChange('board')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-xs font-semibold transition-colors duration-150 ${
-                viewMode === 'board'
-                  ? 'bg-[var(--ink)] text-[var(--paper)]'
-                  : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              Board
-            </button>
+            {VIEW_OPTIONS.map(({ mode, label, Icon }) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={viewMode === mode}
+                onClick={() => handleViewModeChange(mode)}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] text-xs font-semibold transition-colors ${viewMode === mode ? 'bg-[var(--ink)] text-[var(--paper)]' : 'text-[var(--ink-3)] hover:text-[var(--ink)]'}`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {label}
+              </button>
+            ))}
           </div>
 
           <Button
             variant="accent"
-            onClick={() => {
-              setCreateInitialStatus('TODO');
-              setIsCreateOpen(true);
-            }}
+            onClick={() => handleQuickAdd('TODO')}
           >
             <PlusCircle className="w-4 h-4 mr-2" />
             Create Task
           </Button>
         </div>
       </div>
+
+      {project && <ProjectProgress projectId={project.id} workspaceId={project.workspace.id} />}
 
       <TaskFilterBar
         filters={filters}
@@ -261,7 +346,70 @@ export function TasksView({
         tags={userTags}
       />
 
-      {viewMode === 'board' ? (
+      {project && (
+        <label className="inline-flex items-center gap-2 text-sm font-semibold">
+          <input
+            type="checkbox"
+            className="accent-[var(--accent)]"
+            checked={filters.assignedToMe === 'true'}
+            onChange={(event) => handleFilterChange({ assignedToMe: event.target.checked ? 'true' : undefined, page: 1 })}
+          />
+          Assigned to me
+        </label>
+      )}
+
+      {viewMode === 'list' && (
+        <div className="flex flex-wrap items-center gap-2">
+          {tasksData && tasksData.data.length > 0 && (
+            <label className="inline-flex items-center gap-2 mr-2 text-xs font-semibold">
+              <input
+                type="checkbox"
+                checked={tasksData.data.every((task) => checkedIds.includes(task.id))}
+                disabled={isLoading || isSubmitting}
+                onChange={(event) => setCheckedIds(event.target.checked ? tasksData.data.map((task) => task.id) : [])}
+                className="accent-[var(--accent)]"
+              />
+              Select page
+            </label>
+          )}
+          {checkedIds.length > 0 && (
+            <>
+              <span className="text-xs text-[var(--ink-3)]">{checkedIds.length} selected</span>
+              <select
+                aria-label="Change status of selected tasks"
+                value=""
+                disabled={isLoading || isSubmitting}
+                onChange={(event) => handleBulkAction(event.target.value as TaskStatus)}
+                className="rounded-[9px] border border-[var(--edge)] bg-[var(--field)] px-2 py-1.5 text-xs"
+              >
+                <option value="" disabled>Move to…</option>
+                <option value="TODO">To Do</option>
+                <option value="IN_PROGRESS">In Progress</option>
+                <option value="DONE">Done</option>
+              </select>
+              <Button size="sm" variant="danger" disabled={isLoading || isSubmitting} onClick={() => setConfirmBulkDelete(true)}>Delete selected</Button>
+            </>
+          )}
+          <div className="flex gap-2 sm:ml-auto">
+            <Button size="sm" variant="outline" disabled={isExporting} onClick={() => handleExport('csv')}>
+              <Download className="w-3.5 h-3.5 mr-1" /> Export CSV
+            </Button>
+            <Button size="sm" variant="outline" disabled={isExporting} onClick={() => handleExport('json')}>Export JSON</Button>
+          </div>
+        </div>
+      )}
+
+      {viewMode === 'calendar' ? (
+        <CalendarView
+          month={month}
+          tasks={calendarTasks}
+          loading={isLoading}
+          onMonthChange={setMonth}
+          onCreate={(date) => handleQuickAdd('TODO', date)}
+          onView={setSelectedTask}
+          onReschedule={handleReschedule}
+        />
+      ) : viewMode === 'board' ? (
         isLoading ? (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {Array.from({ length: 3 }).map((_, i) => (
@@ -288,39 +436,53 @@ export function TasksView({
             Array.from({ length: 4 }).map((_, i) => <TaskRowSkeleton key={i} />)
           ) : tasksData && tasksData.data.length > 0 ? (
             tasksData.data.map((task) => (
-              <TaskItem
-                key={task.id}
-                task={task}
-                onView={(t) => setSelectedTask(t)}
-                onEdit={(t) => setEditingTask(t)}
-                onDelete={(t) => setDeletingTask(t)}
-                onStatusChange={handleStatusChange}
-              />
+              <div key={task.id} className="flex items-start gap-2 sm:gap-3">
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${task.title}`}
+                  checked={checkedIds.includes(task.id)}
+                  disabled={isSubmitting}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setCheckedIds((ids) => checked ? [...ids, task.id] : ids.filter((id) => id !== task.id));
+                  }}
+                  className="mt-6 shrink-0 accent-[var(--accent)]"
+                />
+                <div className="flex-1 min-w-0">
+                  <TaskItem
+                    task={task}
+                    onView={setSelectedTask}
+                    onEdit={setEditingTask}
+                    onDelete={setDeletingTask}
+                    onStatusChange={handleStatusChange}
+                  />
+                </div>
+              </div>
             ))
           ) : (
             <EmptyState
               icon={
-                filters.search || filters.status || filters.priority
+                filters.search || filters.status || filters.priority || filters.assignedToMe
                   ? FilterX
                   : CheckSquare
               }
               title={
-                filters.search || filters.status || filters.priority
+                filters.search || filters.status || filters.priority || filters.assignedToMe
                   ? 'No matching tasks found'
                   : 'No tasks created yet'
               }
               description={
-                filters.search || filters.status || filters.priority
+                filters.search || filters.status || filters.priority || filters.assignedToMe
                   ? 'Try adjusting your search criteria or resetting filters.'
                   : 'Get started by creating your very first task now.'
               }
               actionText={
-                filters.search || filters.status || filters.priority
+                filters.search || filters.status || filters.priority || filters.assignedToMe
                   ? 'Reset Filters'
                   : 'Create Task'
               }
               onAction={
-                filters.search || filters.status || filters.priority
+                filters.search || filters.status || filters.priority || filters.assignedToMe
                   ? handleResetFilters
                   : () => setIsCreateOpen(true)
               }
@@ -369,8 +531,11 @@ export function TasksView({
         onClose={() => {
           setIsCreateOpen(false);
           setCreateInitialStatus('TODO');
+          setCreateDueDate('');
         }}
         onSubmit={handleCreateTask}
+        initialDueDate={createDueDate}
+        members={project?.workspace.members}
         initialStatus={createInitialStatus}
         isLoading={isSubmitting}
       />
@@ -380,17 +545,20 @@ export function TasksView({
         onClose={() => setEditingTask(null)}
         onSubmit={handleUpdateTask}
         task={editingTask}
+        members={project?.workspace.members}
         isLoading={isSubmitting}
       />
 
       <TaskDetailModal
+        key={selectedTask?.id}
         isOpen={!!selectedTask}
-        onClose={() => setSelectedTask(null)}
+        onClose={closeTask}
         task={selectedTask}
         onEdit={(t) => setEditingTask(t)}
         onDelete={(t) => setDeletingTask(t)}
         onTaskUpdated={(updatedTask) => {
-          setSelectedTask(updatedTask);
+          setSelectedTask((current) => current?.id === updatedTask.id ? updatedTask : current);
+          setCalendarTasks((tasks) => tasks.map((task) => task.id === updatedTask.id ? updatedTask : task));
           setTasksData((prev) =>
             prev
               ? {
@@ -402,6 +570,16 @@ export function TasksView({
               : prev,
           );
         }}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmBulkDelete}
+        onClose={() => { if (!isSubmitting) setConfirmBulkDelete(false); }}
+        onConfirm={() => handleBulkAction()}
+        title="Delete selected tasks"
+        message={`Permanently delete the ${checkedIds.length} selected tasks?`}
+        confirmText="Delete selected"
+        isLoading={isSubmitting}
       />
 
       <ConfirmDialog

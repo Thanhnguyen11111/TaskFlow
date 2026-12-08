@@ -52,6 +52,7 @@ export function TaskItem({
         <h4 className="text-base font-bold text-[var(--ink)] group-hover:text-[var(--yellow)] transition-colors duration-150 truncate">
           {task.title}
         </h4>
+        {task.projectId && <p className="mt-1 truncate text-xs text-[var(--ink-3)]">Assignee · {task.assignee?.user.name ?? 'Unassigned'}</p>}
         {task.description && (
           <p className="text-xs text-[var(--ink-3)] mt-1 line-clamp-1">
             {task.description}

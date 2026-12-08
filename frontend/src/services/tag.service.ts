@@ -23,4 +23,9 @@ export const tagService = {
     );
     return res.data;
   },
+
+  async updateTag(id: string, payload: CreateTagPayload): Promise<Tag> {
+    const { data } = await apiClient.patch<Tag>(`/tags/${id}`, payload);
+    return data;
+  },
 };

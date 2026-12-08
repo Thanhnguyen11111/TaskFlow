@@ -84,7 +84,7 @@ export function CommandPalette({
     const baseActions: PaletteItem[] = [
       {
         id: 'action-new-task',
-        label: 'Create New Task',
+        label: 'Create Personal Task',
         subtitle: 'Open quick task creation modal',
         group: 'Actions',
         icon: <PlusCircle className="w-4 h-4 text-[var(--yellow)]" />,

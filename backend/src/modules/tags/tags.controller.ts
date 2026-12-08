@@ -6,10 +6,12 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
 } from '@nestjs/common';
 import { TagsService } from './tags.service';
 import { CreateTagDto } from './dto/create-tag.dto';
+import { UpdateTagDto } from './dto/update-tag.dto';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
 @Controller('tags')
@@ -29,6 +31,16 @@ export class TagsController {
   @HttpCode(HttpStatus.OK)
   findAll(@CurrentUser('id') userId: string) {
     return this.tagsService.findAll(userId);
+  }
+
+  @Patch(':id')
+  @HttpCode(HttpStatus.OK)
+  update(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+    @Body() updateTagDto: UpdateTagDto,
+  ) {
+    return this.tagsService.update(userId, id, updateTagDto);
   }
 
   @Delete(':id')

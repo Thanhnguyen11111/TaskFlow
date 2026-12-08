@@ -44,4 +44,19 @@ export class UsersService {
       data,
     });
   }
+
+  async updateName(id: string, name: string) {
+    return this.prisma.user.update({
+      where: { id },
+      data: { name },
+      select: { id: true, name: true, email: true, createdAt: true, updatedAt: true },
+    });
+  }
+
+  async changePassword(id: string, previousHash: string, password: string) {
+    return this.prisma.user.updateMany({
+      where: { id, password: previousHash },
+      data: { password, hashedRefreshToken: null },
+    });
+  }
 }

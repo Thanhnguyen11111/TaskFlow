@@ -7,6 +7,8 @@ import { AuthModule } from './modules/auth/auth.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { TagsModule } from './modules/tags/tags.module';
+import { WorkspacesModule } from './modules/workspaces/workspaces.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 
@@ -22,6 +24,8 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter';
     TasksModule,
     DashboardModule,
     TagsModule,
+    WorkspacesModule,
+    NotificationsModule,
   ],
   providers: [
     {

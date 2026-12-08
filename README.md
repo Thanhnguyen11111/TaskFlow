@@ -7,171 +7,157 @@
 [![TypeScript](https://img.shields.io/badge/Language-TypeScript%20Strict-3178C6?style=flat&logo=typescript)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Styling-Tailwind%20CSS-38B2AC?style=flat&logo=tailwind-css)](https://tailwindcss.com/)
 
-**TaskFlow** is a modern, production-ready, full-stack task management web application designed as an industry portfolio project demonstrating software engineering excellence across **Backend Developer Intern**, **Frontend Developer Intern**, and **Software Quality Assurance (QA) Intern** roles.
+TaskFlow is a full-stack web app for managing personal tasks, deadlines, and progress.
 
----
+## What you can do
 
-## 🌟 Key Features
+| Feature | Where to find it |
+|---|---|
+| **Calendar** | In **My Tasks**, switch between List, Board, and Calendar. Pick a calendar day to create a task with that due date, or drag a task onto another day to reschedule it. |
+| **Settings and tags** | At `/settings`, change your display name or password, edit tag names and colors, check usage counts, and delete tags. Changing your password signs you out. |
+| **Notifications** | The navbar bell shows assignments, project comments, and reminders for personal or assigned tasks overdue or due within 24 hours. Open an alert to go to the task, toggle its read status, or mark all as read. |
+| **Activity and notes** | In task details, see changes to status and priority, completed checklist items, and progress notes. |
+| **Bulk actions and export** | Select tasks on the current List page to move or delete them. CSV and JSON exports include all tasks matching the active filters, across pages. |
+| **Recurring tasks** | Choose Daily, Weekly, or Monthly when creating or editing a task. Moving it to Done creates its next occurrence. |
+| **Dashboard analytics** | See task counts by priority and tag, plus seven days of recorded completions. |
+| **Focus timer** | Select **Start Focus** in task details to begin a 25-minute focus period followed by a 5-minute break. The timer stays visible as you navigate the workspace. |
+| **Workspaces and projects** | Open **Workspaces** to create a workspace or join through an invitation. Each project has its own task views, assignees, and a member progress table. **My Tasks** contains your personal tasks. |
 
-### 🔐 Authentication & Authorization
-- **JWT Authentication**: Token-based authentication using Passport.js and custom NestJS execution guards.
-- **Cryptographic Security**: Salted password hashing with `bcrypt` (10 rounds).
-- **Strict Multi-Tenancy**: Guaranteed user isolation ensuring zero cross-tenant data leakage (`WHERE id = :id AND userId = :currentUserId`).
-- **Input Validation**: Robust DTO validation with `class-validator` and client-side schemas using `Zod` and `React Hook Form`.
+Workspace owners create projects and manage membership. Under **Members**, enter the recipient's email and select **Send invitation**. The recipient opens the emailed link, signs in or registers with the invited email, and selects **Join workspace**. An invitation expires after seven days. Sending a fresh invitation invalidates the previous link for that address. Owners and Members can manage project tasks, choose a workspace member as the assignee, and use **Assigned to me** to filter the project.
 
-### 📋 Task Management
-- **Full CRUD Capabilities**: Create, view details, update, and delete tasks.
-- **Quick Status Transitions**: Interactive one-click status transitions (`TODO`, `IN_PROGRESS`, `DONE`).
-- **Priority Categorization**: Color-coded priority badges (`LOW`, `MEDIUM`, `HIGH`).
-- **Deadline Tracking**: Real-time overdue detection comparing UTC deadlines against current timestamps.
+## Run locally from scratch
 
-### 🔍 Advanced Search, Filtering, Sorting & Pagination
-- **Server-Side Search**: Full-text keyword matching on task titles.
-- **Multi-Param Filtering**: Instant status and priority filtering handled directly in MySQL queries.
-- **Dynamic Sorting**: Sort by creation date, deadline date, title, or priority.
-- **Offset/Limit Pagination**: Metadata-rich pagination controls (`page`, `limit`, `totalPages`, `hasNextPage`, `hasPrevPage`).
+### 1. Install the tools and get the source
 
-### 📊 Real-Time Analytics Dashboard
-- **Total Task Metrics**: Instant computation of Total, Completed, In-Progress, and Pending tasks.
-- **Overdue Warnings**: Immediate alert highlighting past-due tasks.
-- **Completion Rate Indicator**: Dynamically computed percentage with a visual progress bar.
+Install Git, Node.js 24 with npm, and Docker with the Compose v2 plugin. Start Docker Desktop on Windows or macOS, or Docker Engine on Linux. The commands below are for a local development setup.
 
----
-
-## 🏗️ System Architecture
-
-```
-┌────────────────────────────────────────────────────────┐
-│                   NEXT.JS FRONTEND                     │
-│  (App Router, Tailwind CSS, React Hook Form, Zod)      │
-└───────────────────────────┬────────────────────────────┘
-                            │ RESTful JSON API
-                            │ (Bearer JWT Auth)
-┌───────────────────────────▼────────────────────────────┐
-│                    NESTJS BACKEND                      │
-│ ┌────────────────────────────────────────────────────┐ │
-│ │ Global Guard: JwtAuthGuard (@Public bypass)        │ │
-│ ├────────────────────────────────────────────────────┤ │
-│ │ Global Filter: HttpExceptionFilter                 │ │
-│ ├────────────────────────────────────────────────────┤ │
-│ │ Global Pipe: ValidationPipe (whitelist: true)      │ │
-│ └────────────────────────────────────────────────────┘ │
-│        │                 │                 │           │
-│  [AuthModule]     [TasksModule]    [DashboardModule]   │
-└───────────────────────────┬────────────────────────────┘
-                            │ Prisma ORM (Type-Safe Client)
-┌───────────────────────────▼────────────────────────────┐
-│                    MYSQL DATABASE                      │
-│   (Users, Tasks, Foreign Keys, Composite Indexes)      │
-└────────────────────────────────────────────────────────┘
-```
-
----
-
-## 🗄️ Database Design (Entity-Relationship)
-
-```
-┌─────────────────────────┐             ┌─────────────────────────┐
-│          users          │             │          tasks          │
-├─────────────────────────┤             ├─────────────────────────┤
-│ id: VARCHAR(191) [PK]   │ 1         N │ id: VARCHAR(191) [PK]   │
-│ email: VARCHAR(191) [UQ]│────────────<│ userId: VARCHAR(191)[FK]│
-│ password: VARCHAR(191)  │             │ title: VARCHAR(255)     │
-│ name: VARCHAR(191)      │             │ description: TEXT       │
-│ createdAt: DATETIME(3)  │             │ status: ENUM            │
-│ updatedAt: DATETIME(3)  │             │ priority: ENUM          │
-└─────────────────────────┘             │ dueDate: DATETIME(3)    │
-                                        │ createdAt: DATETIME(3)  │
-                                        │ updatedAt: DATETIME(3)  │
-                                        └─────────────────────────┘
-                                        Indexes:
-                                        - (userId)
-                                        - (userId, status)
-                                        - (userId, dueDate)
-```
-
----
-
-## 📡 RESTful API Reference
-
-Base URL: `http://localhost:5000/api`
-
-| Method | Endpoint | Auth Required | Description |
-|---|---|:---:|---|
-| `POST` | `/auth/register` | No | Register a new user |
-| `POST` | `/auth/login` | No | Login and receive Bearer JWT |
-| `GET` | `/auth/profile` | **Yes** | Get current authenticated user profile |
-| `GET` | `/tasks` | **Yes** | List paginated, filtered, and sorted tasks |
-| `POST` | `/tasks` | **Yes** | Create a new task |
-| `GET` | `/tasks/:id` | **Yes** | Get task details by ID |
-| `PATCH` | `/tasks/:id` | **Yes** | Update task fields |
-| `PATCH` | `/tasks/:id/status` | **Yes** | Quick status update |
-| `DELETE` | `/tasks/:id` | **Yes** | Delete task |
-| `GET` | `/dashboard/stats` | **Yes** | Get aggregated metrics & completion rate |
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-- [Node.js](https://nodejs.org/) (v18.x, v20.x, or v24.x)
-- [Docker Desktop](https://www.docker.com/) (or local MySQL 8.0 server)
-- [Git](https://git-scm.com/)
-
-### 1. Clone & Start MySQL Container
-```bash
-git clone https://github.com/your-username/TaskFlow.git
+```sh
+git clone https://github.com/Thanhnguyen11111/TaskFlow.git
 cd TaskFlow
-
-# Start MySQL database in Docker
-docker compose up -d
+node --version
+npm --version
+docker compose version
 ```
 
-### 2. Configure & Run Backend (NestJS)
-```bash
+Use the branch or source archive containing the features listed above. If a teammate has only shared the changes locally, use their source archive or checkout.
+
+### 2. Start MySQL and wait for it to accept connections
+
+From the repository root:
+
+```sh
+docker compose up -d mysql
+docker compose ps
+docker compose exec mysql mysql --user=taskflow_user --password taskflow_db -e "SELECT 1"
+```
+
+Enter `taskflow_password` when prompted. Continue when the query returns `1`. The container initializes the `taskflow_db` database on its first start and stores data in the Compose volume. If the check fails during initialization, check `docker compose logs --tail=50 mysql` and retry.
+
+If you already run MySQL 8 locally, create a development database and grant a local user access to it. Skip Compose and set `DATABASE_URL` in the next step to match that database.
+
+### 3. Set up and start the backend
+
+Open a terminal in the repository root. On **Windows PowerShell**:
+
+```powershell
 cd backend
+Copy-Item .env.example .env
+```
 
-# Copy environment variables
+On **macOS or Linux**:
+
+```sh
+cd backend
 cp .env.example .env
+```
 
-# Install dependencies
-npm install
+The template works with the default Compose service. If you use a different MySQL host, published port, user, or database, update `backend/.env` before running Prisma. Then run these commands in the same terminal:
 
-# Push Prisma schema to MySQL
-npx prisma db push
-
-# Run the development server
+```sh
+npm ci
+npm run prisma:push
 npm run start:dev
 ```
-Backend will start on: `http://localhost:5000/api`
 
-### 3. Configure & Run Frontend (Next.js)
-```bash
-cd ../frontend
+Keep the terminal open. Prisma creates the tables and generates Prisma Client. The API listens on `http://localhost:5000/api`, and its documentation is available in [Swagger UI](http://localhost:5000/api/docs).
 
-# Install dependencies
-npm install
+### 4. Start the frontend and create an account
 
-# Run the development server
+Open a second terminal in the repository root:
+
+```sh
+cd frontend
+npm ci
 npm run dev
 ```
-Frontend will start on: `http://localhost:3000`
 
----
+Open [http://localhost:3000](http://localhost:3000) and let the first page finish loading. Register a new account and create a task. A new database starts with no accounts or tasks. If you change the API URL, set `NEXT_PUBLIC_API_URL` in `frontend/.env.local` (include the `/api` suffix) and restart Next.js.
 
-## 🧪 Testing & Quality Assurance
+### Enable invitation emails
 
-TaskFlow includes complete QA documentation and Postman artifacts:
+Set these variables in `backend/.env` and restart the backend. Use an app URL the person receiving the invitation can open.
 
-1. **Postman Collection**:
-   - Location: `postman/TaskFlow_API.postman_collection.json`
-   - Environment: `postman/TaskFlow_Local.postman_environment.json`
-   - Automatically saves and passes the `jwt_token` on login!
-2. **QA Manual Test Plan**:
-   - Detailed in [`docs/TESTING.md`](docs/TESTING.md).
-   - Covers 36 test scenarios: Positive, Negative, Boundary, Multi-tenant Isolation, and Bug Report templates.
+```dotenv
+APP_PUBLIC_URL="https://taskflow.example.com"
+SMTP_HOST="smtp.example.com"
+SMTP_PORT=587
+SMTP_FROM="TaskFlow <invites@example.com>"
+SMTP_USER="your-smtp-user"
+SMTP_PASS="your-smtp-password"
+SMTP_SECURE=false
+SMTP_REQUIRE_TLS=true
+```
 
----
+Use the host, port, sender, and credentials provided by your SMTP service. For implicit TLS, set `SMTP_SECURE=true` and use the provider's TLS port, typically 465. For a local SMTP test inbox, set `APP_PUBLIC_URL` to your local frontend URL and leave `SMTP_USER` and `SMTP_PASS` blank if the inbox does not require them. [Nodemailer SMTP options](https://nodemailer.com/smtp)
+
+The invitation form reports whether SMTP accepted the message. If SMTP is unavailable or rejects the message, the form gives the owner a link they can copy and send privately.
+
+### Connection troubleshooting
+
+| Symptom | Check |
+|---|---|
+| Compose cannot connect to Docker | Start Docker Desktop or Docker Engine, then run `docker compose ps` again. |
+| Port 3306 is already in use or Prisma cannot connect | Check the MySQL readiness command. If using a different host port, update the binding in Compose and the port in `DATABASE_URL` to match. |
+| Prisma rejects the database login | Confirm that the database and user in `DATABASE_URL` match the MySQL instance. The Compose initialization settings apply when the data volume is first created. |
+| The frontend loads but login fails to reach the API | Open Swagger to verify the backend. Use `localhost` consistently and set `CORS_ORIGIN` in `backend/.env` to the exact frontend origin if it differs from `http://localhost:3000`. |
+| PowerShell blocks `npm.ps1` | Run the same commands with `npm.cmd` in PowerShell, or run them in Command Prompt. |
+
+To stop the apps, press **Ctrl+C** in both terminals. From the repository root, run `docker compose stop mysql` to stop the database container and keep its data.
+
+## Testing and quality assurance
+
+The [manual QA plan](docs/TESTING.md) includes setup, steps, and expected results for calendar, productivity, and collaboration features. The [workspace and assignment scenarios](docs/TESTING.md#39-workspaces-projects-and-assignment) cover invite codes, project membership, and personal task isolation.
+
+Run the backend unit tests and build from `backend/`:
+
+```sh
+npm test -- --runInBand
+npm run build
+```
+
+From `frontend/`, run `npm run build` to check types and compile the production frontend. [GitHub Actions](.github/workflows/ci.yml) runs backend unit tests and builds both apps.
+
+The [Postman collection](postman/TaskFlow_API.postman_collection.json) and [local environment](postman/TaskFlow_Local.postman_environment.json) contain requests for the original API flows. Keep Postman's cookie jar enabled when signing in. For protected requests with a Bearer override, set the request's authorization to **No Auth** so it uses the stored HTTP-only access cookie.
+
+## Architecture and API
+
+The Next.js App Router frontend calls the NestJS REST API. Prisma maps the MySQL models for users, tasks, tags, subtasks, task activity, workspaces, invitations, memberships, and projects. Personal tasks and tags belong to a user. Project tasks are scoped to workspace membership and can be assigned to one member. Each task owns its checklist and timeline. See the [Prisma schema](backend/prisma/schema.prisma).
+
+The API base URL is `http://localhost:5000/api`. Register and login set HTTP-only cookies. Protected routes accept the access cookie or a Bearer JWT. Refresh uses the refresh cookie.
+
+| Area | Routes |
+|---|---|
+| Authentication | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` |
+| Account | `GET /auth/profile`, `PATCH /auth/profile`, `PATCH /auth/password` |
+| Tasks and checklist | `GET /tasks`, `POST /tasks`, `GET /tasks/:id`, `PATCH /tasks/:id`, `PATCH /tasks/:id/status`, `DELETE /tasks/:id`, and subtask routes under `/tasks/:id/subtasks` |
+| Calendar, notifications, and exports | `GET /tasks/export` accepts filters and an optional `dueFrom`/exclusive `dueBefore` range. `GET /tasks/notifications` returns deadline alerts. The frontend formats the CSV and JSON downloads. |
+| Bulk actions | `PATCH /tasks/bulk/status`, `POST /tasks/bulk/delete` |
+| Timeline | `GET /tasks/:id/activity`, `POST /tasks/:id/notes` |
+| Tags | `GET /tags`, `POST /tags`, `PATCH /tags/:id`, `DELETE /tags/:id` |
+| Dashboard | `GET /dashboard/stats`, `GET /dashboard/analytics` |
+| Notifications | `GET /notifications`, `PATCH /notifications/:id`, `PATCH /notifications/read-all` |
+| Workspaces and projects | `GET /workspaces`, `POST /workspaces`, `POST /workspaces/join`, `GET /workspaces/:id`, project routes under `/workspaces/:id/projects`, `POST /workspaces/:id/invitations`, `DELETE /workspaces/:id/members/:memberId` |
+| Member progress | `GET /workspaces/:id/projects/:projectId/progress` |
 
 ## 👨‍💻 Portfolio Relevance & Interview Guide
 
@@ -185,9 +171,4 @@ TaskFlow includes complete QA documentation and Postman artifacts:
   - Highlights clean state transitions with loading skeletons, toast notifications, and empty states.
 - **For Software Tester / QA Intern**:
   - Highlights systematic test case design covering positive, negative, boundary, and security test types.
-  - Includes ready-to-run Postman collection and standard industry defect reporting templates.
-
----
-
-## 📄 License
-This project is open-source and available under the [MIT License](LICENSE).
+  - Includes a Postman collection and standard industry defect reporting templates.

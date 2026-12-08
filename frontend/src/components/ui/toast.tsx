@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 
 export type ToastType = 'success' | 'error' | 'info';
@@ -37,16 +37,16 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
-  const toast = {
+  const toast = useMemo(() => ({
     success: (msg: string) => addToast(msg, 'success'),
     error: (msg: string) => addToast(msg, 'error'),
     info: (msg: string) => addToast(msg, 'info'),
-  };
+  }), [addToast]);
 
   return (
     <ToastContext.Provider value={{ toast }}>
       {children}
-      <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full">
+      <div aria-live="polite" className="pointer-events-none fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:w-96 z-50 flex flex-col gap-2">
         {toasts.map((t) => (
           <div
             key={t.id}
@@ -62,10 +62,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             {t.type === 'info' && (
               <Info className="w-5 h-5 text-[var(--accent)] shrink-0 mt-0.5" />
             )}
-            <p className="flex-1 font-medium leading-tight">{t.message}</p>
+            <p className="flex-1 min-w-0 break-words font-medium leading-tight">{t.message}</p>
             <button
+              aria-label="Dismiss notification"
               onClick={() => removeToast(t.id)}
-              className="text-[var(--ink-3)] hover:text-[var(--ink)] transition-colors"
+              className="pointer-events-auto text-[var(--ink-3)] hover:text-[var(--ink)] transition-colors"
             >
               <X className="w-4 h-4" />
             </button>

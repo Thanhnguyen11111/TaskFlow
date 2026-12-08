@@ -10,6 +10,7 @@ import { Input } from '../../../components/ui/input';
 import { Button } from '../../../components/ui/button';
 import { useToast } from '../../../components/ui/toast';
 import { getErrorMessage } from '../../../lib/api-client';
+import { useWorkspaceInviteCode, workspaceInviteAuthPath } from '../../../hooks/use-workspace-invite-code';
 
 const registerSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters long'),
@@ -21,6 +22,7 @@ type RegisterFormData = z.infer<typeof registerSchema>;
 
 export default function RegisterPage() {
   const { register: registerUser } = useAuth();
+  const inviteCode = useWorkspaceInviteCode();
   const toast = useToast();
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
@@ -35,7 +37,7 @@ export default function RegisterPage() {
   const onSubmit = async (data: RegisterFormData) => {
     try {
       setIsLoading(true);
-      await registerUser(data);
+      await registerUser(data, inviteCode);
       toast.success('Account created successfully!');
     } catch (error) {
       toast.error(getErrorMessage(error));
@@ -55,7 +57,7 @@ export default function RegisterPage() {
         </p>
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+      <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <Input
           label="Full Name"
           type="text"
@@ -84,6 +86,7 @@ export default function RegisterPage() {
           type="submit"
           variant="accent"
           className="w-full mt-2"
+          disabled={inviteCode === undefined}
           isLoading={isLoading}
         >
           Create Account
@@ -93,7 +96,7 @@ export default function RegisterPage() {
       <div className="pt-4 border-t border-[var(--edge)] text-center text-xs text-[var(--ink-3)]">
         Already have an account?{' '}
         <Link
-          href="/login"
+          href={workspaceInviteAuthPath('/login', inviteCode)}
           className="font-bold text-[var(--yellow)] hover:underline"
         >
           Sign in

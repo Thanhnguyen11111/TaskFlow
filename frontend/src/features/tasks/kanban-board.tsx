@@ -195,6 +195,7 @@ export function KanbanBoard({
                       >
                         {task.title}
                       </h4>
+                      {task.projectId && <p className="mt-1 truncate text-xs text-[var(--ink-3)]">Assignee · {task.assignee?.user.name ?? 'Unassigned'}</p>}
 
                       {task.description && (
                         <p className="text-xs text-[var(--ink-3)] mt-1.5 line-clamp-2 leading-relaxed">

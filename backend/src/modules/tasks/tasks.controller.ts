@@ -17,6 +17,7 @@ import { UpdateTaskStatusDto } from './dto/update-task-status.dto';
 import { QueryTaskDto } from './dto/query-task.dto';
 import { CreateSubtaskDto } from './dto/create-subtask.dto';
 import { UpdateSubtaskDto } from './dto/update-subtask.dto';
+import { AddTaskNoteDto, BulkTasksDto, BulkTaskStatusDto } from './dto/task-actions.dto';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
 @Controller('tasks')
@@ -39,6 +40,37 @@ export class TasksController {
     @Query() query: QueryTaskDto,
   ) {
     return this.tasksService.findAll(userId, query);
+  }
+
+  @Get('export')
+  exportTasks(@CurrentUser('id') userId: string, @Query() query: QueryTaskDto) {
+    return this.tasksService.exportTasks(userId, query);
+  }
+
+  @Get('notifications')
+  notifications(@CurrentUser('id') userId: string) {
+    return this.tasksService.notifications(userId);
+  }
+
+  @Patch('bulk/status')
+  bulkStatus(@CurrentUser('id') userId: string, @Body() body: BulkTaskStatusDto) {
+    return this.tasksService.bulkStatus(userId, body.ids, body.status, body.projectId);
+  }
+
+  @Post('bulk/delete')
+  @HttpCode(HttpStatus.OK)
+  bulkDelete(@CurrentUser('id') userId: string, @Body() body: BulkTasksDto) {
+    return this.tasksService.bulkDelete(userId, body.ids, body.projectId);
+  }
+
+  @Get(':id/activity')
+  getActivity(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.tasksService.getActivity(userId, id);
+  }
+
+  @Post(':id/notes')
+  addNote(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() body: AddTaskNoteDto) {
+    return this.tasksService.addNote(userId, id, body.message);
   }
 
   @Get(':id')

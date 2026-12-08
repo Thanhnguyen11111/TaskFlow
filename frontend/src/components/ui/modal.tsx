@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useId } from 'react';
 import { X } from 'lucide-react';
 
 export interface ModalProps {
@@ -20,18 +20,19 @@ export function Modal({
   children,
   maxWidth = 'md',
 }: ModalProps) {
+  const titleId = useId();
   useEffect(() => {
+    if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
 
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-      window.addEventListener('keydown', handleKeyDown);
-    }
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', handleKeyDown);
 
     return () => {
-      document.body.style.overflow = 'unset';
+      document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen, onClose]);
@@ -48,12 +49,15 @@ export function Modal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
       <div
-        className={`w-full ${maxWidthStyles[maxWidth]} bg-[var(--surface)] rounded-[14px] border border-[var(--edge-strong)] overflow-hidden`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={`w-full max-h-[calc(100dvh-2rem)] overflow-y-auto ${maxWidthStyles[maxWidth]} bg-[var(--surface)] rounded-[14px] border border-[var(--edge-strong)]`}
         style={{ boxShadow: 'var(--sh-lg)' }}
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--edge)]">
           <div>
-            <h3 className="text-lg font-extrabold tracking-tight text-[var(--ink)]">
+            <h3 id={titleId} className="text-lg font-extrabold tracking-tight text-[var(--ink)]">
               {title}
             </h3>
             {description && (

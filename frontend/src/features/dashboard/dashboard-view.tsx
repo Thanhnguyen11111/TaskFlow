@@ -18,6 +18,8 @@ import { StatCardSkeleton } from '../../components/ui/skeleton';
 import { Button } from '../../components/ui/button';
 import { useToast } from '../../components/ui/toast';
 import { getErrorMessage } from '../../lib/api-client';
+import { TASKS_CHANGED } from '../../services/task.service';
+import { Analytics } from './analytics';
 
 export function DashboardView({
   onOpenCreateModal,
@@ -42,6 +44,8 @@ export function DashboardView({
 
   useEffect(() => {
     fetchStats();
+    window.addEventListener(TASKS_CHANGED, fetchStats);
+    return () => window.removeEventListener(TASKS_CHANGED, fetchStats);
   }, []);
 
   return (
@@ -75,6 +79,8 @@ export function DashboardView({
           </Link>
         </div>
       </div>
+
+      <Analytics />
 
       {/* Overdue Warning Alert */}
       {!isLoading && stats && stats.overdueTasks > 0 && (

@@ -4,15 +4,49 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { serializableTransaction } from '../../prisma/serializable-transaction';
+import { notifyAssignee, notifyCommentParticipants } from '../notifications/notification-events';
+import { projectTaskAccess, taskAccess } from './task-access';
+import { requireProjectMember } from '../workspaces/workspace-access';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { UpdateTaskStatusDto } from './dto/update-task-status.dto';
 import { QueryTaskDto } from './dto/query-task.dto';
 import { CreateSubtaskDto } from './dto/create-subtask.dto';
 import { UpdateSubtaskDto } from './dto/update-subtask.dto';
-import { Prisma } from '@prisma/client';
+import { Prisma, TaskRecurrence, TaskStatus } from '@prisma/client';
+
+function nextDeadline(date: Date, recurrence: TaskRecurrence, monthDay: number) {
+  const next = new Date(date);
+  if (recurrence === 'MONTHLY') {
+    next.setUTCDate(1);
+    next.setUTCMonth(next.getUTCMonth() + 1);
+    const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
+    next.setUTCDate(Math.min(monthDay, lastDay));
+  } else {
+    next.setUTCDate(next.getUTCDate() + (recurrence === 'WEEKLY' ? 7 : 1));
+  }
+  return next;
+}
+
+function localClock(date: Date, timeZone: string) {
+  const format = new Intl.DateTimeFormat('en-GB', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  });
+  const parts = Object.fromEntries(format.formatToParts(date).map(({ type, value }) => [type, Number(value)]));
+  return new Date(Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second, date.getUTCMilliseconds()));
+}
+
+function utcInstant(local: Date, timeZone: string) {
+  const initialOffset = localClock(local, timeZone).getTime() - local.getTime();
+  const estimate = new Date(local.getTime() - initialOffset);
+  const adjustment = local.getTime() - localClock(estimate, timeZone).getTime();
+  return new Date(estimate.getTime() + adjustment);
+}
 
 const TASK_INCLUDE = {
+  assignee: { select: { id: true, user: { select: { id: true, name: true } } } },
   tags: true,
   subtasks: {
     orderBy: { position: 'asc' as const },
@@ -24,57 +58,140 @@ export class TasksService {
   constructor(private prisma: PrismaService) {}
 
   async create(userId: string, createTaskDto: CreateTaskDto) {
-    const { tagIds, ...data } = createTaskDto;
-
-    if (tagIds && tagIds.length > 0) {
-      await this.validateUserTags(userId, tagIds);
+    if (createTaskDto.status !== 'DONE' && !createTaskDto.projectId) {
+      return this.createTask(this.prisma, userId, createTaskDto);
     }
+    return serializableTransaction(this.prisma, async (tx) => {
+      const task = await this.createTask(tx, userId, createTaskDto);
+      await notifyAssignee(tx, task.id, task.assignee?.user.id, userId);
+      return createTaskDto.status === 'DONE' ? this.createNextOccurrence(tx, task) : task;
+    });
+  }
 
-    return this.prisma.task.create({
+  private async createTask(db: Prisma.TransactionClient, userId: string, dto: CreateTaskDto) {
+    const { tagIds, projectId, assigneeId, ...data } = dto;
+    await this.validateTaskScope(db, userId, projectId, assigneeId, tagIds);
+
+    return db.task.create({
       data: {
         title: data.title.trim(),
         description: data.description?.trim() || null,
-        status: data.status,
-        priority: data.priority,
+        status: data.status || undefined,
+        priority: data.priority || undefined,
         dueDate: data.dueDate ? new Date(data.dueDate) : null,
+        recurrence: data.recurrence,
+        recurrenceTimeZone: data.recurrenceTimeZone,
         userId,
-        ...(tagIds && tagIds.length > 0 && {
-          tags: {
-            connect: tagIds.map((id) => ({ id })),
-          },
+        projectId: projectId ?? null,
+        assigneeId: assigneeId ?? null,
+        ...(tagIds?.length && { tags: { connect: [...new Set(tagIds)].map((id) => ({ id })) } }),
+        ...(data.status === 'DONE' && {
+          activity: { create: { kind: 'STATUS', message: 'Created as Done', value: 'DONE' } },
         }),
       },
       include: TASK_INCLUDE,
     });
   }
 
-  async findAll(userId: string, query: QueryTaskDto) {
-    const {
-      page = 1,
-      limit = 10,
-      search,
-      status,
-      priority,
-      tagId,
-      sortBy = 'createdAt',
-      sortOrder = 'desc',
-    } = query;
+  private async scope(db: Prisma.TransactionClient, userId: string, projectId?: string): Promise<Prisma.TaskWhereInput> {
+    if (!projectId) return { userId, projectId: null };
+    await requireProjectMember(db, userId, projectId);
+    return { projectId, ...projectTaskAccess(userId) };
+  }
 
-    const where: Prisma.TaskWhereInput = {
-      userId,
-      ...(search && {
-        title: {
-          contains: search,
-        },
-      }),
+  private async validateTaskScope(
+    db: Prisma.TransactionClient,
+    userId: string,
+    projectId?: string | null,
+    assigneeId?: string | null,
+    tagIds?: string[],
+  ) {
+    if (!projectId) {
+      if (assigneeId) throw new BadRequestException('Only project tasks can be assigned');
+      if (tagIds?.length) await this.validateUserTags(userId, tagIds, db);
+      return;
+    }
+
+    if (tagIds?.length) throw new BadRequestException('Personal tags cannot be used in a project');
+    const project = await requireProjectMember(db, userId, projectId);
+    if (assigneeId) {
+      const member = await db.workspaceMember.findFirst({
+        where: { id: assigneeId, workspaceId: project.workspaceId },
+        select: { id: true },
+      });
+      if (!member) throw new BadRequestException('Assignee must be a member of this workspace');
+    }
+  }
+
+  private async taskWhere(userId: string, query: QueryTaskDto): Promise<Prisma.TaskWhereInput> {
+    const { search, status, priority, tagId, dueFrom, dueBefore, projectId, assignedToMe } = query;
+    const scope = await this.scope(this.prisma, userId, projectId);
+    return {
+      ...scope,
+      ...(assignedToMe === 'true' && { assignee: { userId } }),
+      ...(search && { title: { contains: search } }),
       ...(status && { status }),
       ...(priority && { priority }),
-      ...(tagId && {
-        tags: {
-          some: { id: tagId },
+      ...(tagId && { tags: { some: { id: tagId } } }),
+      ...((dueFrom || dueBefore) && {
+        dueDate: {
+          gte: dueFrom ? new Date(dueFrom) : undefined,
+          lt: dueBefore ? new Date(dueBefore) : undefined,
         },
       }),
     };
+  }
+
+  async exportTasks(userId: string, query: QueryTaskDto) {
+    return this.prisma.task.findMany({
+      where: await this.taskWhere(userId, query),
+      orderBy: [{ [query.sortBy ?? 'createdAt']: query.sortOrder ?? 'desc' }, { id: 'asc' }],
+      include: TASK_INCLUDE,
+    });
+  }
+
+  async notifications(userId: string) {
+    const now = new Date();
+    const tasks = await this.prisma.task.findMany({
+      where: {
+        userId,
+        projectId: null,
+        status: { not: 'DONE' },
+        dueDate: { lte: new Date(now.getTime() + 86_400_000) },
+      },
+      orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
+      select: { id: true, title: true, dueDate: true },
+    });
+    return tasks.map((task) => ({
+      ...task,
+      overdue: task.dueDate! < now,
+    }));
+  }
+
+  async getActivity(userId: string, taskId: string) {
+    await this.findOne(userId, taskId);
+    return this.prisma.taskActivity.findMany({
+      where: { taskId, task: taskAccess(userId) },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      include: { author: { select: { id: true, name: true } } },
+    });
+  }
+
+  async addNote(userId: string, taskId: string, message: string) {
+    return serializableTransaction(this.prisma, async (tx) => {
+      const task = await this.findOne(userId, taskId, tx);
+      const note = await tx.taskActivity.create({
+        data: { taskId, authorId: userId, kind: 'NOTE', message: message.trim() },
+        include: { author: { select: { id: true, name: true } } },
+      });
+      if (task.projectId) await notifyCommentParticipants(tx, { ...task, projectId: task.projectId }, userId);
+      return note;
+    });
+  }
+
+  async findAll(userId: string, query: QueryTaskDto) {
+    const { page = 1, limit = 10, sortBy = 'createdAt', sortOrder = 'desc' } = query;
+    const where = await this.taskWhere(userId, query);
 
     const skip = (page - 1) * limit;
 
@@ -83,9 +200,7 @@ export class TasksService {
         where,
         skip,
         take: limit,
-        orderBy: {
-          [sortBy]: sortOrder,
-        },
+        orderBy: [{ [sortBy]: sortOrder }, { id: 'asc' }],
         include: TASK_INCLUDE,
       }),
       this.prisma.task.count({ where }),
@@ -106,12 +221,14 @@ export class TasksService {
     };
   }
 
-  async findOne(userId: string, id: string) {
-    const task = await this.prisma.task.findFirst({
-      where: {
-        id,
-        userId,
-      },
+  async findOne(
+    userId: string,
+    id: string,
+    db: Prisma.TransactionClient = this.prisma,
+    scope = taskAccess(userId),
+  ) {
+    const task = await db.task.findFirst({
+      where: { id, ...scope },
       include: TASK_INCLUDE,
     });
 
@@ -122,61 +239,136 @@ export class TasksService {
     return task;
   }
 
-  async update(userId: string, id: string, updateTaskDto: UpdateTaskDto) {
-    await this.findOne(userId, id);
+  async update(userId: string, id: string, dto: UpdateTaskDto) {
+    return serializableTransaction(this.prisma, (tx) => this.applyTaskUpdate(tx, userId, id, dto));
+  }
 
-    const { tagIds, ...updateFields } = updateTaskDto;
-    const data: Prisma.TaskUpdateInput = {};
+  async updateStatus(userId: string, id: string, dto: UpdateTaskStatusDto) {
+    return this.update(userId, id, dto);
+  }
 
-    if (updateFields.title !== undefined) {
-      data.title = updateFields.title.trim();
-    }
-    if (updateFields.description !== undefined) {
-      data.description = updateFields.description ? updateFields.description.trim() : null;
-    }
-    if (updateFields.status !== undefined) {
-      data.status = updateFields.status;
-    }
-    if (updateFields.priority !== undefined) {
-      data.priority = updateFields.priority;
-    }
-    if (updateFields.dueDate !== undefined) {
-      data.dueDate = updateFields.dueDate ? new Date(updateFields.dueDate) : null;
-    }
-    if (tagIds !== undefined) {
-      if (tagIds.length > 0) {
-        await this.validateUserTags(userId, tagIds);
+  async bulkStatus(userId: string, ids: string[], status: TaskStatus, projectId?: string) {
+    const uniqueIds = [...new Set(ids)].sort();
+    await serializableTransaction(this.prisma, async (tx) => {
+      const scope = await this.scope(tx, userId, projectId);
+      for (const id of uniqueIds) {
+        await this.applyTaskUpdate(tx, userId, id, { status }, scope);
       }
-      data.tags = {
-        set: tagIds.map((tagId) => ({ id: tagId })),
-      };
-    }
+    });
+    return { count: uniqueIds.length };
+  }
 
-    return this.prisma.task.update({
-      where: { id },
-      data,
-      include: TASK_INCLUDE,
+  async bulkDelete(userId: string, ids: string[], projectId?: string) {
+    const uniqueIds = [...new Set(ids)];
+    return serializableTransaction(this.prisma, async (tx) => {
+      const scope = await this.scope(tx, userId, projectId);
+      const result = await tx.task.deleteMany({ where: { ...scope, id: { in: uniqueIds } } });
+      if (result.count !== uniqueIds.length) {
+        throw new NotFoundException('One or more selected tasks were not found');
+      }
+      return result;
     });
   }
 
-  async updateStatus(userId: string, id: string, updateStatusDto: UpdateTaskStatusDto) {
-    await this.findOne(userId, id);
+  private async applyTaskUpdate(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    id: string,
+    dto: UpdateTaskDto,
+    scope?: Prisma.TaskWhereInput,
+  ) {
+    const existing = await this.findOne(userId, id, tx, scope);
+    const { tagIds, title, description, priority, status, dueDate, recurrence, recurrenceTimeZone, assigneeId } = dto;
+    if (assigneeId !== undefined || tagIds?.length) {
+      await this.validateTaskScope(tx, userId, existing.projectId, assigneeId, tagIds);
+    }
 
-    return this.prisma.task.update({
+    const activity: Prisma.TaskActivityCreateWithoutTaskInput[] = [];
+    if (status && status !== existing.status) {
+      const name = (value: TaskStatus) => ({ TODO: 'To Do', IN_PROGRESS: 'In Progress', DONE: 'Done' })[value];
+      activity.push({
+        kind: 'STATUS',
+        message: `Moved from ${name(existing.status)} to ${name(status)}`,
+        value: status,
+      });
+    }
+    if (priority && priority !== existing.priority) {
+      activity.push({
+        kind: 'PRIORITY',
+        message: `Changed priority from ${existing.priority.toLowerCase()} to ${priority.toLowerCase()}`,
+        value: priority,
+      });
+    }
+
+    const nextDueDate = typeof dueDate === 'string' ? new Date(dueDate) : dueDate;
+    const resetAnchor = (recurrence !== undefined && recurrence !== existing.recurrence)
+      || (recurrenceTimeZone !== undefined && recurrenceTimeZone !== existing.recurrenceTimeZone)
+      || (dueDate !== undefined && nextDueDate?.getTime() !== existing.dueDate?.getTime());
+
+    const updated = await tx.task.update({
       where: { id },
       data: {
-        status: updateStatusDto.status,
+        ...(typeof title === 'string' && { title: title.trim() }),
+        ...(description !== undefined && { description: description?.trim() || null }),
+        ...(status && { status }),
+        ...(priority && { priority }),
+        ...(assigneeId !== undefined && { assigneeId }),
+        ...(dueDate !== undefined && { dueDate: nextDueDate }),
+        ...(recurrence !== undefined && { recurrence }),
+        ...(recurrenceTimeZone !== undefined && { recurrenceTimeZone }),
+        ...(resetAnchor && { recurrenceDay: null }),
+        ...(Array.isArray(tagIds) && { tags: { set: [...new Set(tagIds)].map((tagId) => ({ id: tagId })) } }),
+        ...(activity.length > 0 && { activity: { create: activity } }),
       },
+      include: TASK_INCLUDE,
+    });
+    const completed = status === 'DONE' && existing.status !== 'DONE';
+    const reassigned = assigneeId !== undefined && assigneeId !== existing.assigneeId;
+    const rescheduled = dueDate !== undefined && nextDueDate?.getTime() !== existing.dueDate?.getTime();
+    if (completed || reassigned || rescheduled) {
+      await tx.notification.deleteMany({ where: { taskId: id, kind: 'DEADLINE' } });
+    }
+    if (reassigned) await notifyAssignee(tx, id, updated.assignee?.user.id, userId);
+    return completed ? this.createNextOccurrence(tx, updated) : updated;
+  }
+
+  private async createNextOccurrence(
+    tx: Prisma.TransactionClient,
+    task: Prisma.TaskGetPayload<{ include: typeof TASK_INCLUDE }>,
+  ) {
+    if (!task.recurrence || task.nextOccurrenceCreated) return task;
+
+    const timeZone = task.recurrenceTimeZone ?? 'UTC';
+    const date = localClock(task.dueDate ?? new Date(), timeZone);
+    const monthDay = task.recurrenceDay ?? date.getUTCDate();
+    const dueDate = utcInstant(nextDeadline(date, task.recurrence, monthDay), timeZone);
+    const next = await tx.task.create({
+      data: {
+        title: task.title,
+        description: task.description,
+        userId: task.userId,
+        projectId: task.projectId,
+        assigneeId: task.assigneeId,
+        priority: task.priority,
+        recurrence: task.recurrence,
+        recurrenceTimeZone: task.recurrenceTimeZone,
+        recurrenceDay: task.recurrence === 'MONTHLY' ? monthDay : null,
+        dueDate,
+        tags: { connect: task.tags.map(({ id }) => ({ id })) },
+        subtasks: { create: task.subtasks.map(({ title, position }) => ({ title, position })) },
+      },
+    });
+    if (task.assignee) await notifyAssignee(tx, next.id, task.assignee.user.id, null);
+    return tx.task.update({
+      where: { id: task.id },
+      data: { nextOccurrenceCreated: true },
       include: TASK_INCLUDE,
     });
   }
 
   async remove(userId: string, id: string) {
-    await this.findOne(userId, id);
-
-    await this.prisma.task.delete({
-      where: { id },
-    });
+    const result = await this.prisma.task.deleteMany({ where: { id, ...taskAccess(userId) } });
+    if (!result.count) throw new NotFoundException(`Task with ID "${id}" not found`);
 
     return {
       message: 'Task deleted successfully',
@@ -189,18 +381,16 @@ export class TasksService {
     taskId: string,
     createSubtaskDto: CreateSubtaskDto,
   ) {
-    await this.findOne(userId, taskId);
-
-    const count = await this.prisma.subtask.count({
-      where: { taskId },
-    });
-
-    return this.prisma.subtask.create({
-      data: {
-        title: createSubtaskDto.title.trim(),
-        position: count,
-        taskId,
-      },
+    return serializableTransaction(this.prisma, async (tx) => {
+      await this.findOne(userId, taskId, tx);
+      const last = await tx.subtask.findFirst({
+        where: { taskId },
+        orderBy: { position: 'desc' },
+        select: { position: true },
+      });
+      return tx.subtask.create({
+        data: { title: createSubtaskDto.title.trim(), position: (last?.position ?? -1) + 1, taskId },
+      });
     });
   }
 
@@ -210,54 +400,46 @@ export class TasksService {
     subtaskId: string,
     updateSubtaskDto: UpdateSubtaskDto,
   ) {
-    await this.findOne(userId, taskId);
+    return serializableTransaction(this.prisma, async (tx) => {
+      await this.findOne(userId, taskId, tx);
+      const existing = await tx.subtask.findFirst({ where: { id: subtaskId, taskId } });
+      if (!existing) {
+        throw new NotFoundException(`Subtask with ID "${subtaskId}" not found`);
+      }
 
-    const existing = await this.prisma.subtask.findFirst({
-      where: { id: subtaskId, taskId },
-    });
-    if (!existing) {
-      throw new NotFoundException(`Subtask with ID "${subtaskId}" not found`);
-    }
-
-    return this.prisma.subtask.update({
-      where: { id: subtaskId },
-      data: {
-        ...(updateSubtaskDto.title !== undefined && {
-          title: updateSubtaskDto.title.trim(),
-        }),
-        ...(updateSubtaskDto.isCompleted !== undefined && {
-          isCompleted: updateSubtaskDto.isCompleted,
-        }),
-      },
+      const updated = await tx.subtask.update({
+        where: { id: subtaskId },
+        data: {
+          ...(typeof updateSubtaskDto.title === 'string' && { title: updateSubtaskDto.title.trim() }),
+          ...(typeof updateSubtaskDto.isCompleted === 'boolean' && { isCompleted: updateSubtaskDto.isCompleted }),
+        },
+      });
+      if (!existing.isCompleted && updated.isCompleted) {
+        await tx.taskActivity.create({
+          data: { taskId, kind: 'SUBTASK', message: `Completed checklist step “${updated.title}”` },
+        });
+      }
+      return updated;
     });
   }
 
   async removeSubtask(userId: string, taskId: string, subtaskId: string) {
-    await this.findOne(userId, taskId);
-
-    const existing = await this.prisma.subtask.findFirst({
-      where: { id: subtaskId, taskId },
+    const result = await this.prisma.subtask.deleteMany({
+      where: { id: subtaskId, taskId, task: taskAccess(userId) },
     });
-    if (!existing) {
+    if (!result.count) {
       throw new NotFoundException(`Subtask with ID "${subtaskId}" not found`);
     }
-
-    await this.prisma.subtask.delete({
-      where: { id: subtaskId },
-    });
-
-    return {
-      message: 'Subtask deleted successfully',
-      id: subtaskId,
-    };
+    return { message: 'Subtask deleted successfully', id: subtaskId };
   }
 
   private async validateUserTags(
     userId: string,
     tagIds: string[],
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<void> {
     const uniqueTagIds = [...new Set(tagIds)];
-    const validCount = await this.prisma.tag.count({
+    const validCount = await db.tag.count({
       where: {
         id: { in: uniqueTagIds },
         userId,

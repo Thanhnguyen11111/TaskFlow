@@ -57,6 +57,7 @@ apiClient.interceptors.response.use(
           const path = window.location.pathname;
           const isPublicPage =
             path === '/' ||
+            path === '/accept-invite' ||
             path.includes('/login') ||
             path.includes('/register');
           if (!isPublicPage) {

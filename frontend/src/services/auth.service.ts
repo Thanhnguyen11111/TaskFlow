@@ -40,4 +40,13 @@ export const authService = {
     const res = await apiClient.get<User>('/auth/profile');
     return res.data;
   },
+
+  async updateProfile(name: string): Promise<User> {
+    const { data } = await apiClient.patch<User>('/auth/profile', { name });
+    return data;
+  },
+
+  async changePassword(currentPassword: string, newPassword: string) {
+    await apiClient.patch('/auth/password', { currentPassword, newPassword });
+  },
 };

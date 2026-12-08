@@ -10,6 +10,7 @@ import { Input } from '../../../components/ui/input';
 import { Button } from '../../../components/ui/button';
 import { useToast } from '../../../components/ui/toast';
 import { getErrorMessage } from '../../../lib/api-client';
+import { useWorkspaceInviteCode, workspaceInviteAuthPath } from '../../../hooks/use-workspace-invite-code';
 
 const loginSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
@@ -20,6 +21,7 @@ type LoginFormData = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
   const { login } = useAuth();
+  const inviteCode = useWorkspaceInviteCode();
   const toast = useToast();
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
@@ -34,7 +36,7 @@ export default function LoginPage() {
   const onSubmit = async (data: LoginFormData) => {
     try {
       setIsLoading(true);
-      await login(data);
+      await login(data, inviteCode);
       toast.success('Welcome back!');
     } catch (error) {
       toast.error(getErrorMessage(error));
@@ -54,7 +56,7 @@ export default function LoginPage() {
         </p>
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+      <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <Input
           label="Email address"
           type="email"
@@ -75,6 +77,7 @@ export default function LoginPage() {
           type="submit"
           variant="accent"
           className="w-full mt-2"
+          disabled={inviteCode === undefined}
           isLoading={isLoading}
         >
           Sign In
@@ -84,7 +87,7 @@ export default function LoginPage() {
       <div className="pt-4 border-t border-[var(--edge)] text-center text-xs text-[var(--ink-3)]">
         Don&apos;t have an account?{' '}
         <Link
-          href="/register"
+          href={workspaceInviteAuthPath('/register', inviteCode)}
           className="font-bold text-[var(--yellow)] hover:underline"
         >
           Create one now

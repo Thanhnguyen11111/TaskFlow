@@ -3,6 +3,8 @@ import {
   IsEnum,
   IsIn,
   IsInt,
+  IsISO8601,
+  IsUUID,
   IsOptional,
   IsString,
   Min,
@@ -10,6 +12,14 @@ import {
 import { TaskPriority, TaskStatus } from '@prisma/client';
 
 export class QueryTaskDto {
+  @IsOptional()
+  @IsUUID()
+  projectId?: string;
+
+  @IsOptional()
+  @IsIn(['true'])
+  assignedToMe?: 'true';
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -45,4 +55,11 @@ export class QueryTaskDto {
   @IsOptional()
   @IsIn(['asc', 'desc'])
   sortOrder: 'asc' | 'desc' = 'desc';
+  @IsOptional()
+  @IsISO8601()
+  dueFrom?: string;
+
+  @IsOptional()
+  @IsISO8601()
+  dueBefore?: string;
 }

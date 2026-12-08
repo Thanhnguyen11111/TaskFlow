@@ -3,6 +3,8 @@
 @tailwind utilities;
 
 :root {
+  --font-inter: 'Inter Variable';
+  --font-mono: 'JetBrains Mono Variable';
   --paper: #f7f5f0;
   --paper-2: #f2efe8;
   --surface: #fdfcf9;
