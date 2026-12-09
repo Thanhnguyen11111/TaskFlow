@@ -62,6 +62,20 @@ function taskResponse({ workspaceTags, tags, project: _project, ...task }: TaskW
   return { ...task, tags: task.projectId ? workspaceTags : tags };
 }
 
+function checklistAdditions(titles: string[] = [], existing: TaskWithRelations['subtasks'] = []) {
+  const seen = new Set(existing.map(({ title }) => title.trim().toLowerCase()));
+  let position = (existing.at(-1)?.position ?? -1) + 1;
+  const additions: { title: string; position: number }[] = [];
+  for (const value of titles) {
+    const title = value.trim();
+    const key = title.toLowerCase();
+    if (!title || seen.has(key)) continue;
+    seen.add(key);
+    additions.push({ title, position: position++ });
+  }
+  return additions;
+}
+
 function describeTaskChanges(before: TaskWithRelations, after: TaskWithRelations, dto: UpdateTaskDto) {
   const changes: Prisma.InputJsonObject[] = [
     ['Title', dto.title, before.title, after.title],
@@ -106,9 +120,10 @@ export class TasksService {
   }
 
   private async createTask(db: Prisma.TransactionClient, userId: string, dto: CreateTaskDto) {
-    const { tagIds, projectId, assigneeId, ...data } = dto;
+    const { tagIds, projectId, assigneeId, subtaskTitles, ...data } = dto;
     await this.validateTaskScope(db, userId, projectId, assigneeId, tagIds);
     const tagRelation = projectId ? 'workspaceTags' : 'tags';
+    const subtasks = checklistAdditions(subtaskTitles ?? []);
 
     return db.task.create({
       data: {
@@ -123,6 +138,7 @@ export class TasksService {
         projectId: projectId ?? null,
         assigneeId: assigneeId ?? null,
         ...(tagIds?.length && { [tagRelation]: { connect: [...new Set(tagIds)].map((id) => ({ id })) } }),
+        ...(subtasks.length > 0 && { subtasks: { create: subtasks } }),
         ...(data.status === 'DONE' && {
           activity: { create: { kind: 'STATUS', message: 'Created as Done', value: 'DONE' } },
         }),
@@ -334,11 +350,12 @@ export class TasksService {
   ) {
     const tx = change.db;
     const existing = await this.findAccessibleTask(userId, id, tx, scope);
-    const { tagIds, title, description, priority, status, dueDate, recurrence, recurrenceTimeZone, assigneeId } = dto;
+    const { tagIds, title, description, priority, status, dueDate, recurrence, recurrenceTimeZone, assigneeId, subtaskTitles } = dto;
     if (assigneeId !== undefined || tagIds?.length) {
       await this.validateTaskScope(tx, userId, existing.projectId, assigneeId, tagIds);
     }
     const tagRelation = existing.projectId ? 'workspaceTags' : 'tags';
+    const subtasks = checklistAdditions(subtaskTitles ?? [], existing.subtasks);
 
     const activity: Prisma.TaskActivityCreateWithoutTaskInput[] = [];
     if (status && status !== existing.status) {
@@ -375,6 +392,7 @@ export class TasksService {
         ...(recurrenceTimeZone !== undefined && { recurrenceTimeZone }),
         ...(resetAnchor && { recurrenceDay: null }),
         ...(Array.isArray(tagIds) && { [tagRelation]: { set: [...new Set(tagIds)].map((tagId) => ({ id: tagId })) } }),
+        ...(subtasks.length > 0 && { subtasks: { create: subtasks } }),
         ...(activity.length > 0 && { activity: { create: activity } }),
       },
       include: TASK_INCLUDE,
@@ -397,6 +415,7 @@ export class TasksService {
     if (reassigned || rescheduled || reopened) await scheduleDeadlineEmail(tx, updated);
     const fields = describeTaskChanges(existing, updated, dto);
     if (fields.length) await change.task(updated, 'TASK_UPDATED', { changes: fields });
+    if (subtasks.length) await change.task(updated, 'SUBTASK_CREATED', { note: subtasks.map(({ title }) => title).join(', ') });
     return completed ? this.createNextOccurrence(change, updated) : updated;
   }
 

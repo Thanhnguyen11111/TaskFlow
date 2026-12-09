@@ -179,6 +179,7 @@ export interface CreateTaskInput {
   recurrence?: TaskRecurrence | null;
   recurrenceTimeZone?: string;
   tagIds?: string[];
+  subtaskTitles?: string[];
 }
 
 export interface UpdateTaskInput {
@@ -190,5 +191,6 @@ export interface UpdateTaskInput {
   dueDate?: string | null;
   recurrence?: TaskRecurrence | null;
   recurrenceTimeZone?: string;
+  subtaskTitles?: string[];
   tagIds?: string[];
 }

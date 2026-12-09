@@ -1,5 +1,6 @@
 const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcrypt');
+const { randomUUID } = require('node:crypto');
 
 const prisma = new PrismaClient();
 const password = 'TaskFlowDemo!2026';
@@ -151,6 +152,13 @@ async function seed() {
           activity: { create: activity },
           notifications: { create: notifications },
         },
+      });
+    }
+
+    for (const { account } of users) {
+      const revision = randomUUID();
+      await db.dashboardRevision.upsert({
+        where: { userId: account.id }, create: { userId: account.id, revision }, update: { revision },
       });
     }
   });

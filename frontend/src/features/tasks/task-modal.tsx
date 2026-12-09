@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useId, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Modal } from '../../components/ui/modal';
@@ -13,7 +13,8 @@ import { TagBadge } from '../../components/ui/tag-badge';
 import { useToast } from '../../components/ui/toast';
 import { getErrorMessage } from '../../lib/api-client';
 import { localDateKey } from '../../lib/task-dates';
-import { Plus, Tags } from 'lucide-react';
+import { Plus, Tags, X } from 'lucide-react';
+import { TaskAssistant } from './task-assistant';
 
 const taskSchema = z.object({
   title: z
@@ -49,6 +50,7 @@ const DEFAULT_COLORS = [
   '#f97316', '#eab308', '#22c55e', '#14b8a6',
   '#3b82f6', '#64748b',
 ];
+const MAX_DRAFT_SUBTASKS = 20;
 
 export function TaskModal({
   isOpen,
@@ -74,11 +76,15 @@ export function TaskModal({
   const [isCreatingTag, setIsCreatingTag] = useState(false);
   const [isLoadingTags, setIsLoadingTags] = useState(false);
   const [isTagsExpanded, setIsTagsExpanded] = useState(false);
+  const [draftSubtasks, setDraftSubtasks] = useState<{ id: number; title: string }[]>([]);
+  const [draftSequence, setDraftSequence] = useState(0);
 
   const {
     register,
     handleSubmit,
     reset,
+    control,
+    setValue,
     formState: { errors },
   } = useForm<TaskFormData>({
     resolver: zodResolver(taskSchema),
@@ -92,6 +98,7 @@ export function TaskModal({
       assigneeId: '',
     },
   });
+  const [title, description, dueDate] = useWatch({ control, name: ['title', 'description', 'dueDate'] });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -130,6 +137,8 @@ export function TaskModal({
     }
     setNewTagName('');
     setIsTagsExpanded(!!workspaceId);
+    setDraftSubtasks([]);
+    setDraftSequence(0);
   }, [task, initialStatus, initialDueDate, reset, isOpen, workspaceId]);
 
   const toggleTag = (tagId: string) => {
@@ -171,6 +180,7 @@ export function TaskModal({
         : undefined,
       tagIds: selectedTagIds,
       assigneeId: members ? data.assigneeId || null : undefined,
+      subtaskTitles: draftSubtasks.length ? draftSubtasks.map((step) => step.title.trim()).filter(Boolean) : undefined,
     });
   };
 
@@ -205,6 +215,30 @@ export function TaskModal({
             {...register('description')}
           />
         </div>
+
+        {isOpen && <TaskAssistant key={task?.id ?? 'new'} title={title ?? ''} description={description ?? ''} dueDate={dueDate ?? ''}
+          knownSubtasks={[...(task?.subtasks ?? []).map((step) => step.title), ...draftSubtasks.map((step) => step.title)]}
+          remaining={MAX_DRAFT_SUBTASKS - draftSubtasks.length}
+          onAddSubtasks={(titles) => {
+            const additions = titles.slice(0, MAX_DRAFT_SUBTASKS - draftSubtasks.length);
+            setDraftSubtasks([...draftSubtasks, ...additions.map((title, index) => ({ title, id: draftSequence + index }))]);
+            setDraftSequence(draftSequence + additions.length);
+          }}
+          onUseDate={(date) => setValue('dueDate', date, { shouldDirty: true, shouldValidate: true })} />}
+
+        {draftSubtasks.length > 0 && <fieldset className="space-y-2 rounded-[10px] border border-[var(--edge)] p-3">
+          <legend className="px-1 text-xs font-semibold">New checklist steps</legend>
+          {draftSubtasks.map((step, index) => <div key={step.id} className="flex items-center gap-2">
+            <input aria-label={`New subtask ${index + 1}`} value={step.title} maxLength={255}
+              className="min-w-0 flex-1 rounded-[8px] border border-[var(--edge-strong)] bg-[var(--field)] px-2 py-1.5 text-sm"
+              onChange={(event) => setDraftSubtasks((current) => current.map((item) => item.id === step.id
+                ? { ...item, title: event.target.value } : item))} />
+            <button type="button" className="rounded p-1 text-[var(--ink-3)] hover:text-[var(--danger)]"
+              aria-label={`Remove new subtask ${index + 1}`} onClick={() => setDraftSubtasks((current) => current.filter((item) => item.id !== step.id))}>
+              <X className="size-4" />
+            </button>
+          </div>)}
+        </fieldset>}
 
         <div className="grid grid-cols-2 gap-4">
           <div>

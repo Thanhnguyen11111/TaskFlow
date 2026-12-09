@@ -85,6 +85,7 @@ model User {
   notificationActions  Notification[]    @relation("NotificationActor")
   taskEmails           TaskEmail[]
   workspaceAudit       WorkspaceAuditEntry[]
+  dashboardRevision    DashboardRevision?
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
 
@@ -139,6 +140,14 @@ model Task {
   @@index([projectId, status])
   @@index([assigneeId])
   @@map("tasks")
+}
+
+model DashboardRevision {
+  userId   String @id
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  revision String @db.Char(36)
+
+  @@map("dashboard_revisions")
 }
 
 model Workspace {

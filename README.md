@@ -143,6 +143,18 @@ Set `REDIS_URL=redis://127.0.0.1:6379` in `backend/.env`, configure SMTP as abov
 - TaskFlow schedules reminders 24 hours before the current deadline. If a task is already within that window, the worker queues the reminder on its next check. The worker skips expired deadlines and rechecks the task and recipient before sending.
 - The worker checks MySQL for pending emails every 10 seconds and retries temporary delivery failures. The local API still runs with email delivery disabled if Redis or SMTP settings are missing.
 
+### Enable Dashboard caching
+
+Run `docker compose up -d redis` from the repository root and set `REDIS_URL=redis://127.0.0.1:6379` in `backend/.env`. From `backend/`, run `npm run prisma:push` once to add the Dashboard revision table, then restart the backend.
+
+Dashboard statistics are cached for up to 30 seconds. Analytics are cached for up to 60 seconds per user, time zone, and local date. Saving a personal task or tag changes the Dashboard revision in the same MySQL transaction, so subsequent requests use a fresh cache key. The dashboard reads from MySQL during Redis outages.
+
+### Enable AI Task Assistant
+
+Set `OPENAI_API_KEY` in `backend/.env` and restart the backend. Leave `OPENAI_MODEL` unset to use `gpt-6-luna`, or set it to a model that supports Structured Outputs in the Responses API. [OpenAI API quickstart](https://developers.openai.com/api/docs/quickstart) · [GPT-6 Luna model](https://developers.openai.com/api/docs/models/gpt-6-luna)
+
+In **Create Task** or **Edit Task**, enter the title and description, open **AI Task Assistant**, and select **Generate suggestions**. The request sends the title, description, and calendar context to OpenAI. Choose checklist steps to add to your draft and apply the suggested deadline separately. Edit or remove draft steps before saving. The task and its new checklist steps save together. Existing checklist steps are preserved.
+
 ### Connection troubleshooting
 
 | Symptom | Check |
@@ -153,6 +165,7 @@ Set `REDIS_URL=redis://127.0.0.1:6379` in `backend/.env`, configure SMTP as abov
 | The frontend loads but login fails to reach the API | Open Swagger to verify the backend. Use `localhost` consistently and set `CORS_ORIGIN` in `backend/.env` to the exact frontend origin if it differs from `http://localhost:3000`. |
 | PowerShell blocks `npm.ps1` | Run the same commands with `npm.cmd` in PowerShell, or run them in Command Prompt. |
 | The project stays on **Connecting live updates…** | Make sure `CORS_ORIGIN` matches the frontend origin. Forward WebSocket upgrades for `/api/socket.io/` if you use a reverse proxy. Live connections are shared within one backend process. |
+| AI Task Assistant cannot generate suggestions | Confirm that `OPENAI_API_KEY` is set on the backend, the account has API access, and the configured model supports Structured Outputs. |
 
 To stop the apps, press **Ctrl+C** in both terminals. From the repository root, run `docker compose stop mysql` to stop the database container and keep its data.
 

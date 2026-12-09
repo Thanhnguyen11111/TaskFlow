@@ -9,8 +9,9 @@ import {
   MaxLength,
 } from 'class-validator';
 import { TaskPriority, TaskRecurrence, TaskStatus } from '@prisma/client';
+import { TaskChecklistDto } from './task-checklist.dto';
 
-export class UpdateTaskDto {
+export class UpdateTaskDto extends TaskChecklistDto {
   @IsOptional()
   @IsUUID()
   assigneeId?: string | null;

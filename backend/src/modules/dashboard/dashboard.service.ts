@@ -1,11 +1,13 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { DashboardCache } from './dashboard-cache';
 
 @Injectable()
 export class DashboardService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private cache: DashboardCache) {}
 
   async getAnalytics(userId: string, timeZone = 'UTC') {
+    if (typeof timeZone !== 'string' || timeZone.length > 100) throw new BadRequestException('Unknown time zone');
     let dateFormat: Intl.DateTimeFormat;
     try {
       dateFormat = new Intl.DateTimeFormat('sv-SE', {
@@ -16,7 +18,13 @@ export class DashboardService {
     }
 
     const now = new Date();
-    const today = Date.parse(dateFormat.format(now));
+    const localDay = dateFormat.format(now);
+    const variant = `analytics:${dateFormat.resolvedOptions().timeZone}:${localDay}`;
+    return this.cache.remember(userId, variant, 60, () => this.loadAnalytics(userId, dateFormat, now, localDay));
+  }
+
+  private async loadAnalytics(userId: string, dateFormat: Intl.DateTimeFormat, now: Date, localDay: string) {
+    const today = Date.parse(localDay);
     const day = 86_400_000;
     const days = new Map(
       Array.from({ length: 7 }, (_, index) => [
@@ -54,6 +62,10 @@ export class DashboardService {
   }
 
   async getStats(userId: string) {
+    return this.cache.remember(userId, 'stats', 30, () => this.loadStats(userId));
+  }
+
+  private async loadStats(userId: string) {
     const now = new Date();
 
     const [totalTasks, completedTasks, inProgressTasks, pendingTasks, overdueTasks] =

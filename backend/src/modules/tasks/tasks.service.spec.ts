@@ -31,6 +31,7 @@ describe('TasksService', () => {
     notification: { create: jest.Mock; deleteMany: jest.Mock };
     taskEmail: { create: jest.Mock; updateMany: jest.Mock; deleteMany: jest.Mock; upsert: jest.Mock };
     workspaceAuditEntry: { create: jest.Mock };
+    dashboardRevision: { upsert: jest.Mock };
   };
 
   beforeEach(async () => {
@@ -58,6 +59,7 @@ describe('TasksService', () => {
       notification: { create: jest.fn(), deleteMany: jest.fn() },
       taskEmail: { create: jest.fn(), updateMany: jest.fn(), deleteMany: jest.fn(), upsert: jest.fn() },
       workspaceAuditEntry: { create: jest.fn() },
+      dashboardRevision: { upsert: jest.fn() },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -263,6 +265,19 @@ describe('TasksService', () => {
         taskId: task.id, recipientId: 'editor', kind: 'DEADLINE', deadline,
         runAt: new Date(deadline.getTime() - 86_400_000),
       }),
+    }));
+    expect(prisma.dashboardRevision.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'editor' } }));
+  });
+
+  it('appends reviewed suggestions after existing checklist steps and skips duplicate titles', async () => {
+    const task = { id: 'task-1', projectId: null, subtasks: [{ title: 'Prepare notes', position: 4 }] };
+    prisma.task.findFirst.mockResolvedValue(task);
+    prisma.task.update.mockResolvedValue(task);
+
+    await service.update('editor', task.id, { subtaskTitles: [' prepare notes ', ' Review draft ', 'review draft', 'Publish'] });
+
+    expect(prisma.task.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: { subtasks: { create: [{ title: 'Review draft', position: 5 }, { title: 'Publish', position: 6 }] } },
     }));
   });
 

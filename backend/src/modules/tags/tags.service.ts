@@ -4,6 +4,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { serializableTransaction } from '../../prisma/serializable-transaction';
+import { reviseDashboard } from '../dashboard/dashboard-revision';
 import { CreateTagDto } from './dto/create-tag.dto';
 import { UpdateTagDto } from './dto/update-tag.dto';
 
@@ -27,12 +29,10 @@ export class TagsService {
       throw new ConflictException(`Tag "${tagName}" already exists`);
     }
 
-    return this.prisma.tag.create({
-      data: {
-        name: tagName,
-        color: createTagDto.color || '#6366f1',
-        userId,
-      },
+    return serializableTransaction(this.prisma, async (db) => {
+      const tag = await db.tag.create({ data: { name: tagName, color: createTagDto.color || '#6366f1', userId } });
+      await reviseDashboard(db, userId);
+      return tag;
     });
   }
 
@@ -71,17 +71,17 @@ export class TagsService {
       }
     }
 
-    return this.prisma.tag.update({
-      where: { id },
-      data: {
-        ...(nextName && { name: nextName }),
-        ...(updateTagDto.color && { color: updateTagDto.color }),
-      },
-      include: {
-        _count: {
-          select: { tasks: true },
+    return serializableTransaction(this.prisma, async (db) => {
+      const tag = await db.tag.update({
+        where: { id },
+        data: {
+          ...(nextName && { name: nextName }),
+          ...(updateTagDto.color && { color: updateTagDto.color }),
         },
-      },
+        include: { _count: { select: { tasks: true } } },
+      });
+      await reviseDashboard(db, userId);
+      return tag;
     });
   }
 
@@ -94,8 +94,9 @@ export class TagsService {
       throw new NotFoundException(`Tag with ID "${id}" not found`);
     }
 
-    await this.prisma.tag.delete({
-      where: { id },
+    await serializableTransaction(this.prisma, async (db) => {
+      await db.tag.delete({ where: { id } });
+      await reviseDashboard(db, userId);
     });
 
     return {

@@ -10,6 +10,7 @@ import { TagsModule } from './modules/tags/tags.module';
 import { WorkspacesModule } from './modules/workspaces/workspaces.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { MailModule } from './modules/mail/mail.module';
+import { TaskAssistantModule } from './modules/task-assistant/task-assistant.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 
@@ -28,6 +29,7 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter';
     WorkspacesModule,
     NotificationsModule,
     MailModule,
+    TaskAssistantModule,
   ],
   providers: [
     {

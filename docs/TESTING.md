@@ -188,6 +188,18 @@ Use two browser profiles with the workspace Owner and Member signed in. Run `npm
 | **AUDIT-01** | As Owner, change a task's status and assignee, then delete it and open **Audit log** from the workspace page. | Entries show the actor, time and changed values. The deletion entry still shows the task title. |
 | **AUDIT-02** | As Member or an unrelated user, try to open the workspace audit URL directly. Create a personal task as the Owner. | Only the Owner can read the workspace audit. The personal task has no workspace audit entry. |
 
+### 3.12 Dashboard Cache and AI Task Assistant
+
+Use the [Dashboard cache setup](../README.md#enable-dashboard-caching) and [AI Task Assistant setup](../README.md#enable-ai-task-assistant). Use sample task descriptions when testing the provider.
+
+| ID | Steps | Expected result |
+|---|---|---|
+| **CACHE-01** | Load Dashboard twice as account A. Check Redis for `taskflow:dashboard:v1:*` keys. Sign in as B and open Dashboard. | The second request can use A's cached result. B's metrics have separate keys and show only B's personal tasks. |
+| **CACHE-02** | Mark a personal task Done or change one of its tags, then reopen Dashboard. Pause local Redis and repeat the task update. | Dashboard shows the updated statistics and analytics. While Redis is unavailable, the same endpoints continue to return MySQL data. |
+| **AI-01** | Generate suggestions in **Create Task**. Add selected steps to the draft, edit a step, and apply the suggested deadline. Save and open the task. | Only the selected and edited steps are saved, along with the chosen deadline. |
+| **AI-02** | Open **Edit Task** on a project task that already has checklist steps. Generate suggestions, use only the checklist, and save. | New steps are appended without duplicating existing titles or altering the original deadline. |
+| **AI-03** | Try generating with `OPENAI_API_KEY` unset. Then create the task manually. | The assistant shows a configuration message. The task form still saves normally. |
+
 ---
 
 ## 4. Bug Reporting Template
