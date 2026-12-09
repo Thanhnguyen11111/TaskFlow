@@ -93,6 +93,19 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) and let the first page finish loading. Register a new account and create a task. A new database starts with no accounts or tasks. If you change the API URL, set `NEXT_PUBLIC_API_URL` in `frontend/.env.local` (include the `/api` suffix) and restart Next.js.
 
+### Load demo data
+
+After MySQL is running and you have run `npm run prisma:push`, run `npm run seed:demo` from `backend/`. Then sign in to the local frontend with either demo account.
+
+| Role | Email | Initial password |
+|---|---|---|
+| Owner | `demo.owner@taskflow.test` | `TaskFlowDemo!2026` |
+| Member | `demo.member@taskflow.test` | `TaskFlowDemo!2026` |
+
+Open **Workspaces → TaskFlow Demo Studio**. **Product Launch** and **Customer Support** contain eight project tasks across To Do, In Progress, and Done. **My Tasks** contains a separate personal task for each account. Sign in as Member to try **Assigned to me** and see the seeded assignment, comment, and deadline alerts. Due dates are relative to the time each sample task is created.
+
+Run the seed again to recreate missing demo accounts, projects, or tasks. Existing task edits, account details, and notification read states are preserved. Use these credentials for local development and demos.
+
 ### Enable invitation emails
 
 Set these variables in `backend/.env` and restart the backend. Use an app URL the person receiving the invitation can open.
