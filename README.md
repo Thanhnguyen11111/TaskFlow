@@ -15,7 +15,7 @@ TaskFlow is a full-stack web app for managing personal tasks, deadlines, and pro
 |---|---|
 | **Calendar** | In **My Tasks**, switch between List, Board, and Calendar. Pick a calendar day to create a task with that due date, or drag a task onto another day to reschedule it. |
 | **Settings and tags** | At `/settings`, change your display name or password, edit tag names and colors, check usage counts, and delete tags. Changing your password signs you out. |
-| **Notifications** | The navbar bell shows assignments, project comments, and reminders for personal or assigned tasks overdue or due within 24 hours. Open an alert to go to the task, toggle its read status, or mark all as read. |
+| **Notifications** | The navbar bell shows assignments, project comments, and deadline reminders. With Redis and SMTP configured, TaskFlow also emails new assignments and sends deadline reminders 24 hours before a personal or assigned task is due. |
 | **Activity and notes** | In task details, see changes to status and priority, completed checklist items, and progress notes. |
 | **Bulk actions and export** | Select tasks on the current List page to move or delete them. CSV and JSON exports include all tasks matching the active filters, across pages. |
 | **Recurring tasks** | Choose Daily, Weekly, or Monthly when creating or editing a task. Moving it to Done creates its next occurrence. |
@@ -112,6 +112,20 @@ Use the host, port, sender, and credentials provided by your SMTP service. For i
 
 The invitation form reports whether SMTP accepted the message. If SMTP is unavailable or rejects the message, the form gives the owner a link they can copy and send privately.
 
+### Run background task emails
+
+Start MySQL and Redis from the repository root. If MySQL is already running, Compose keeps using its existing data volume.
+
+```sh
+docker compose up -d mysql redis
+```
+
+Set `REDIS_URL=redis://127.0.0.1:6379` in `backend/.env`, configure SMTP as above, and make sure `APP_PUBLIC_URL` is the frontend address recipients can open. Then run `npm run prisma:push` and restart the backend. The worker runs with the backend and uses the same email settings as workspace invitations. Redis persists the queue and uses the `noeviction` policy. [BullMQ connections and Redis settings](https://docs.bullmq.io/guide/connections)
+
+- Assigning a task to another workspace member queues an email to the new assignee. A personal task with a deadline sends its reminder to its owner. An assigned project task sends its reminder to its assignee.
+- TaskFlow schedules reminders 24 hours before the current deadline. If a task is already within that window, the worker queues the reminder on its next check. The worker skips expired deadlines and rechecks the task and recipient before sending.
+- The worker checks MySQL for pending emails every 10 seconds and retries temporary delivery failures. The local API still runs with email delivery disabled if Redis or SMTP settings are missing.
+
 ### Connection troubleshooting
 
 | Symptom | Check |
@@ -126,7 +140,7 @@ To stop the apps, press **Ctrl+C** in both terminals. From the repository root, 
 
 ## Testing and quality assurance
 
-The [manual QA plan](docs/TESTING.md) includes setup, steps, and expected results for calendar, productivity, and collaboration features. The [workspace and assignment scenarios](docs/TESTING.md#39-workspaces-projects-and-assignment) cover invite codes, project membership, and personal task isolation.
+The [manual QA plan](docs/TESTING.md) covers calendar, productivity, and collaboration features. See the [workspace and assignment scenarios](docs/TESTING.md#39-workspaces-projects-and-assignment) for memberships and personal task isolation, and the [background email scenarios](docs/TESTING.md#310-background-task-emails) for assignment delivery, reminder timing, and Redis recovery.
 
 Run the backend unit tests and build from `backend/`:
 

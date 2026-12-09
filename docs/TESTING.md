@@ -165,6 +165,17 @@ This document serves as the comprehensive Quality Assurance (QA) and Software Te
 | **TEAM-05** | Assign three tasks in one project to B, with one task in each status. Leave another task unassigned. Assign an extra task to B in a second project. Complete the first project's In Progress task and check **Member progress** again. | The first project starts at 1 To Do, 1 In Progress, 1 Done, 3 assigned, and 33% for B. It then shows 2 Done and 67%. The unassigned task has its own row. The task from the second project does not affect these counts. |
 | **TEAM-06** | Use a test SMTP server that rejects one invite. Select **Send invitation** for an address with no TaskFlow account. Copy the fallback link, open it in a signed-out browser, and use **Create an account** with the invited email. | The owner sees the delivery error and can copy a valid link. After registration, the browser returns to the invitation and can join with the invited email. |
 
+### 3.10 Background Task Emails
+
+Start Redis and connect a local SMTP test inbox using the [background email setup](../README.md#run-background-task-emails). Use accounts you control. For precise reminder timing, use an ISO 8601 `dueDate` in the API request.
+
+| ID | Steps | Expected result |
+|---|---|---|
+| **MAIL-01** | As the Owner, assign a project task to the Member. Open the email link while signed in as the Member. | The Member receives one assignment email. Its link opens the task in the project. |
+| **MAIL-02** | Create a personal task whose deadline is 24 hours and 30 seconds away. | One reminder goes to the task owner at the 24-hour threshold. |
+| **MAIL-03** | Create two assigned project tasks with deadlines just beyond the 24-hour window. Complete the first and reassign the second before the threshold. | The inbox receives no reminder for the completed task. The second task's reminder goes only to the new assignee. |
+| **MAIL-04** | Stop local Redis, create a task due in one hour and restart Redis. | The task saves while Redis is offline. One reminder arrives after the worker reconnects. |
+
 ---
 
 ## 4. Bug Reporting Template

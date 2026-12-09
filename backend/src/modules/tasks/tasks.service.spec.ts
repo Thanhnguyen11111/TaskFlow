@@ -25,6 +25,7 @@ describe('TasksService', () => {
     workspaceMember: { findFirst: jest.Mock };
     taskActivity: { create: jest.Mock };
     notification: { create: jest.Mock; deleteMany: jest.Mock };
+    taskEmail: { create: jest.Mock; updateMany: jest.Mock; deleteMany: jest.Mock; upsert: jest.Mock };
   };
 
   beforeEach(async () => {
@@ -48,6 +49,7 @@ describe('TasksService', () => {
       workspaceMember: { findFirst: jest.fn() },
       taskActivity: { create: jest.fn() },
       notification: { create: jest.fn(), deleteMany: jest.fn() },
+      taskEmail: { create: jest.fn(), updateMany: jest.fn(), deleteMany: jest.fn(), upsert: jest.fn() },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -169,6 +171,13 @@ describe('TasksService', () => {
     expect(prisma.notification.create).toHaveBeenCalledWith({
       data: { taskId: task.id, recipientId: 'new-user', actorId: 'editor', kind: 'ASSIGNMENT' },
     });
+    expect(prisma.taskEmail.updateMany).toHaveBeenCalledWith({
+      where: { taskId: task.id, kind: 'ASSIGNMENT', status: 'PENDING' },
+      data: { status: 'SKIPPED' },
+    });
+    expect(prisma.taskEmail.create).toHaveBeenCalledWith({
+      data: { taskId: task.id, recipientId: 'new-user', kind: 'ASSIGNMENT' },
+    });
   });
 
   it('keeps the current deadline reminder when editing only the title', async () => {
@@ -180,6 +189,26 @@ describe('TasksService', () => {
 
     expect(prisma.notification.deleteMany).not.toHaveBeenCalled();
     expect(prisma.notification.create).not.toHaveBeenCalled();
+    expect(prisma.taskEmail.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('reschedules the deadline email when a task is moved to another day', async () => {
+    const deadline = new Date(Date.now() + 72 * 60 * 60 * 1000);
+    const task = { id: 'task-1', userId: 'editor', projectId: null, status: 'TODO', dueDate: null };
+    prisma.task.findFirst.mockResolvedValue(task);
+    prisma.task.update.mockResolvedValue({ ...task, dueDate: deadline });
+
+    await service.update('editor', task.id, { dueDate: deadline.toISOString() });
+
+    expect(prisma.taskEmail.deleteMany).toHaveBeenCalledWith({
+      where: { taskId: task.id, kind: 'DEADLINE', status: { not: 'SENT' } },
+    });
+    expect(prisma.taskEmail.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({
+        taskId: task.id, recipientId: 'editor', kind: 'DEADLINE', deadline,
+        runAt: new Date(deadline.getTime() - 86_400_000),
+      }),
+    }));
   });
 
   it('keeps a local month-end deadline when the UTC date falls in the next month', async () => {
@@ -197,6 +226,9 @@ describe('TasksService', () => {
     };
     prisma.task.findFirst.mockResolvedValue(task);
     prisma.task.update.mockResolvedValue({ ...task, status: 'DONE' });
+    prisma.task.create.mockResolvedValue({
+      id: 'task-2', userId: task.userId, projectId: null, status: 'TODO', dueDate: new Date('2026-03-01T07:59:59Z'),
+    });
 
     await service.updateStatus('user-1', task.id, { status: 'DONE' });
 

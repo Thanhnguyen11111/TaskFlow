@@ -8,6 +8,7 @@ export async function notifyAssignee(
 ) {
   if (!recipientId || recipientId === actorId) return;
   await db.notification.create({ data: { taskId, recipientId, actorId, kind: 'ASSIGNMENT' } });
+  await db.taskEmail.create({ data: { taskId, recipientId, kind: 'ASSIGNMENT' } });
 }
 
 export async function notifyCommentParticipants(

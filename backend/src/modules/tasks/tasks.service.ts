@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { serializableTransaction } from '../../prisma/serializable-transaction';
+import { scheduleDeadlineEmail } from '../mail/task-email-events';
 import { notifyAssignee, notifyCommentParticipants } from '../notifications/notification-events';
 import { projectTaskAccess, taskAccess } from './task-access';
 import { requireProjectMember } from '../workspaces/workspace-access';
@@ -58,12 +59,13 @@ export class TasksService {
   constructor(private prisma: PrismaService) {}
 
   async create(userId: string, createTaskDto: CreateTaskDto) {
-    if (createTaskDto.status !== 'DONE' && !createTaskDto.projectId) {
+    if (createTaskDto.status !== 'DONE' && !createTaskDto.projectId && !createTaskDto.dueDate) {
       return this.createTask(this.prisma, userId, createTaskDto);
     }
     return serializableTransaction(this.prisma, async (tx) => {
       const task = await this.createTask(tx, userId, createTaskDto);
       await notifyAssignee(tx, task.id, task.assignee?.user.id, userId);
+      await scheduleDeadlineEmail(tx, task);
       return createTaskDto.status === 'DONE' ? this.createNextOccurrence(tx, task) : task;
     });
   }
@@ -323,12 +325,21 @@ export class TasksService {
       include: TASK_INCLUDE,
     });
     const completed = status === 'DONE' && existing.status !== 'DONE';
+    const reopened = existing.status === 'DONE' && updated.status !== 'DONE';
     const reassigned = assigneeId !== undefined && assigneeId !== existing.assigneeId;
     const rescheduled = dueDate !== undefined && nextDueDate?.getTime() !== existing.dueDate?.getTime();
     if (completed || reassigned || rescheduled) {
       await tx.notification.deleteMany({ where: { taskId: id, kind: 'DEADLINE' } });
+      await tx.taskEmail.deleteMany({ where: { taskId: id, kind: 'DEADLINE', status: { not: 'SENT' } } });
     }
-    if (reassigned) await notifyAssignee(tx, id, updated.assignee?.user.id, userId);
+    if (reassigned) {
+      await tx.taskEmail.updateMany({
+        where: { taskId: id, kind: 'ASSIGNMENT', status: 'PENDING' },
+        data: { status: 'SKIPPED' },
+      });
+      await notifyAssignee(tx, id, updated.assignee?.user.id, userId);
+    }
+    if (reassigned || rescheduled || reopened) await scheduleDeadlineEmail(tx, updated);
     return completed ? this.createNextOccurrence(tx, updated) : updated;
   }
 
@@ -359,6 +370,7 @@ export class TasksService {
       },
     });
     if (task.assignee) await notifyAssignee(tx, next.id, task.assignee.user.id, null);
+    await scheduleDeadlineEmail(tx, { ...next, assignee: task.assignee });
     return tx.task.update({
       where: { id: task.id },
       data: { nextOccurrenceCreated: true },
