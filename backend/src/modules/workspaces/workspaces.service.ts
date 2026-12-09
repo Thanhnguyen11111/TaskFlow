@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
+import { serializableTransaction } from '../../prisma/serializable-transaction';
+import { CreateTagDto } from '../tags/dto/create-tag.dto';
 import { CreateProjectDto } from './workspace.dto';
 import { WorkspaceInviteMailer } from './workspace-invite-mailer';
 import { requireWorkspaceMember, requireWorkspaceOwner } from './workspace-access';
@@ -92,6 +94,35 @@ export class WorkspacesService {
     });
     if (!project) throw new NotFoundException('Project not found');
     return project;
+  }
+
+  async listTags(userId: string, workspaceId: string) {
+    await requireWorkspaceMember(this.prisma, userId, workspaceId);
+    return this.prisma.workspaceTag.findMany({
+      where: { workspaceId, workspace: { members: { some: { userId } } } },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  async createTag(userId: string, workspaceId: string, dto: CreateTagDto) {
+    const name = dto.name.trim();
+    if (!name) throw new BadRequestException('Tag name is required');
+    const inputColor = dto.color ?? '#6366f1';
+    const color = inputColor.length === 4
+      ? '#' + inputColor.slice(1).replace(/./g, (digit) => digit.repeat(2))
+      : inputColor;
+
+    try {
+      return await serializableTransaction(this.prisma, async (db) => {
+        await requireWorkspaceMember(db, userId, workspaceId);
+        return db.workspaceTag.create({ data: { name, color, workspaceId } });
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('A tag with this name already exists in this workspace');
+      }
+      throw error;
+    }
   }
 
   async getProjectProgress(userId: string, workspaceId: string, projectId: string) {

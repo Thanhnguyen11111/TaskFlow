@@ -7,13 +7,13 @@ export interface CreateTagPayload {
 }
 
 export const tagService = {
-  async getTags(): Promise<Tag[]> {
-    const res = await apiClient.get<Tag[]>('/tags');
+  async getTags(workspaceId?: string): Promise<Tag[]> {
+    const res = await apiClient.get<Tag[]>(workspaceId ? `/workspaces/${workspaceId}/tags` : '/tags');
     return res.data;
   },
 
-  async createTag(payload: CreateTagPayload): Promise<Tag> {
-    const res = await apiClient.post<Tag>('/tags', payload);
+  async createTag(payload: CreateTagPayload, workspaceId?: string): Promise<Tag> {
+    const res = await apiClient.post<Tag>(workspaceId ? `/workspaces/${workspaceId}/tags` : '/tags', payload);
     return res.data;
   },
 

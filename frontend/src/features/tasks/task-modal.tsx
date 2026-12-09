@@ -8,8 +8,10 @@ import { Modal } from '../../components/ui/modal';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
 import { CreateTaskInput, Tag, Task, TaskStatus, WorkspaceMember } from '../../types';
-import { tagService, CreateTagPayload } from '../../services/tag.service';
+import { tagService } from '../../services/tag.service';
 import { TagBadge } from '../../components/ui/tag-badge';
+import { useToast } from '../../components/ui/toast';
+import { getErrorMessage } from '../../lib/api-client';
 import { localDateKey } from '../../lib/task-dates';
 import { Plus, Tags } from 'lucide-react';
 
@@ -37,6 +39,8 @@ export interface TaskModalProps {
   initialStatus?: TaskStatus;
   initialDueDate?: string;
   members?: WorkspaceMember[];
+  workspaceId?: string;
+  onTagCreated?: (tag: Tag) => void;
   isLoading?: boolean;
 }
 
@@ -54,16 +58,21 @@ export function TaskModal({
   initialStatus = 'TODO',
   initialDueDate = '',
   members,
+  workspaceId,
+  onTagCreated,
   isLoading = false,
 }: TaskModalProps) {
   const isEditing = !!task;
   const assigneeInputId = useId();
+  const tagsPanelId = useId();
+  const toast = useToast();
 
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [newTagName, setNewTagName] = useState('');
   const [newTagColor, setNewTagColor] = useState('#6366f1');
   const [isCreatingTag, setIsCreatingTag] = useState(false);
+  const [isLoadingTags, setIsLoadingTags] = useState(false);
   const [isTagsExpanded, setIsTagsExpanded] = useState(false);
 
   const {
@@ -85,10 +94,15 @@ export function TaskModal({
   });
 
   useEffect(() => {
-    if (isOpen && !members) {
-      tagService.getTags().then(setAllTags).catch(() => {});
-    }
-  }, [isOpen, members]);
+    if (!isOpen) return;
+    let active = true;
+    setIsLoadingTags(true);
+    tagService.getTags(workspaceId)
+      .then((tags) => { if (active) setAllTags(tags); })
+      .catch((error) => { if (active) toast.error(getErrorMessage(error)); })
+      .finally(() => { if (active) setIsLoadingTags(false); });
+    return () => { active = false; };
+  }, [isOpen, workspaceId, toast]);
 
   useEffect(() => {
     if (task) {
@@ -115,8 +129,8 @@ export function TaskModal({
       setSelectedTagIds([]);
     }
     setNewTagName('');
-    setIsTagsExpanded(false);
-  }, [task, initialStatus, initialDueDate, reset, isOpen]);
+    setIsTagsExpanded(!!workspaceId);
+  }, [task, initialStatus, initialDueDate, reset, isOpen, workspaceId]);
 
   const toggleTag = (tagId: string) => {
     setSelectedTagIds((prev) =>
@@ -125,17 +139,19 @@ export function TaskModal({
   };
 
   const handleAddTag = async () => {
-    if (!newTagName.trim()) return;
+    if (!newTagName.trim() || isCreatingTag || isLoadingTags) return;
     setIsCreatingTag(true);
     try {
       const created = await tagService.createTag({
         name: newTagName.trim(),
         color: newTagColor,
-      });
+      }, workspaceId);
       setAllTags((prev) => [...prev, created]);
       setSelectedTagIds((prev) => [...prev, created.id]);
+      onTagCreated?.(created);
       setNewTagName('');
-    } catch {
+    } catch (error) {
+      toast.error(getErrorMessage(error));
     } finally {
       setIsCreatingTag(false);
     }
@@ -153,7 +169,7 @@ export function TaskModal({
       recurrenceTimeZone: !task || dueDate !== task.dueDate || (data.recurrence && !task.recurrence)
         ? Intl.DateTimeFormat().resolvedOptions().timeZone
         : undefined,
-      tagIds: members ? undefined : selectedTagIds,
+      tagIds: selectedTagIds,
       assigneeId: members ? data.assigneeId || null : undefined,
     });
   };
@@ -238,7 +254,7 @@ export function TaskModal({
           </label>
         </div>
 
-        {members ? (
+        {members && (
           <div>
             <label htmlFor={assigneeInputId} className="block text-xs font-semibold text-[var(--ink-2)]">Assignee</label>
             <select id={assigneeInputId} className="mt-1.5 block w-full rounded-[10px] border border-[var(--edge-strong)] bg-[var(--field)] px-3 py-2 text-sm" {...register('assigneeId')}>
@@ -248,10 +264,13 @@ export function TaskModal({
               ))}
             </select>
           </div>
-        ) : (
+        )}
+
         <div>
           <button
             type="button"
+            aria-expanded={isTagsExpanded}
+            aria-controls={isTagsExpanded ? tagsPanelId : undefined}
             onClick={() => setIsTagsExpanded((v) => !v)}
             className="flex items-center gap-2 text-xs font-semibold text-[var(--ink-2)] hover:text-[var(--yellow)] transition-colors mb-2"
           >
@@ -284,8 +303,10 @@ export function TaskModal({
           )}
 
           {isTagsExpanded && (
-            <div className="border border-[var(--edge)] rounded-[10px] p-3 space-y-3 bg-[var(--surface-2)]">
-              {allTags.length > 0 ? (
+            <div id={tagsPanelId} className="border border-[var(--edge)] rounded-[10px] p-3 space-y-3 bg-[var(--surface-2)]">
+              {isLoadingTags ? (
+                <p role="status" className="text-xs text-[var(--ink-3)]">Loading tags…</p>
+              ) : allTags.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
                   {allTags.map((tag) => {
                     const isSelected = selectedTagIds.includes(tag.id);
@@ -293,6 +314,7 @@ export function TaskModal({
                       <button
                         key={tag.id}
                         type="button"
+                        aria-pressed={isSelected}
                         onClick={() => toggleTag(tag.id)}
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border transition-all ${
                           isSelected
@@ -327,7 +349,7 @@ export function TaskModal({
                 <p className="text-xs text-[var(--ink-3)] font-medium mb-2">
                   Create new tag
                 </p>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="text"
                     value={newTagName}
@@ -339,14 +361,17 @@ export function TaskModal({
                       }
                     }}
                     placeholder="Tag name..."
+                    aria-label="New tag name"
                     maxLength={50}
-                    className="flex-1 px-2.5 py-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-4)] border border-[var(--edge-strong)] rounded-[8px] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] bg-[var(--field)]"
+                    className="min-w-0 flex-[1_1_7rem] px-2.5 py-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-4)] border border-[var(--edge-strong)] rounded-[8px] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] bg-[var(--field)]"
                   />
                   <div className="flex items-center gap-1">
                     {DEFAULT_COLORS.map((c) => (
                       <button
                         key={c}
                         type="button"
+                        aria-label={`Tag color ${c}`}
+                        aria-pressed={newTagColor === c}
                         onClick={() => setNewTagColor(c)}
                         className={`w-4 h-4 rounded-full border-2 transition-transform hover:scale-110 ${
                           newTagColor === c
@@ -361,7 +386,8 @@ export function TaskModal({
                   <button
                     type="button"
                     onClick={handleAddTag}
-                    disabled={!newTagName.trim() || isCreatingTag}
+                    aria-label="Create tag"
+                    disabled={!newTagName.trim() || isCreatingTag || isLoadingTags}
                     className="p-1.5 bg-[var(--yellow)] text-[var(--on-cat)] rounded-[8px] border border-[var(--edge-strong)] hover:brightness-95 disabled:opacity-50 transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -371,7 +397,6 @@ export function TaskModal({
             </div>
           )}
         </div>
-        )}
 
         <div className="flex items-center justify-end gap-3 pt-3 border-t border-[var(--edge)]">
           <Button
@@ -382,7 +407,7 @@ export function TaskModal({
           >
             Cancel
           </Button>
-          <Button type="submit" variant="accent" isLoading={isLoading}>
+          <Button type="submit" variant="accent" disabled={isCreatingTag} isLoading={isLoading}>
             {isEditing ? 'Save Changes' : 'Create Task'}
           </Button>
         </div>

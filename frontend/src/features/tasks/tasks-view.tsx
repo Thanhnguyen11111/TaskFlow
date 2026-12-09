@@ -57,6 +57,7 @@ export function TasksView({
   project?: ProjectDetail;
 }) {
   const projectId = project?.id;
+  const workspaceId = project?.workspace.id;
   const [tasksData, setTasksData] = useState<TaskListResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [viewMode, setViewMode] = useState<ViewMode>('list');
@@ -93,8 +94,16 @@ export function TasksView({
   const toast = useToast();
 
   useEffect(() => {
-    if (!projectId) tagService.getTags().then(setUserTags).catch(() => {});
-  }, [projectId]);
+    let active = true;
+    tagService.getTags(workspaceId).then((tags) => {
+      if (active) setUserTags(tags);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [workspaceId]);
+
+  const handleTagCreated = (tag: Tag) => {
+    setUserTags((tags) => [...tags, tag].sort((a, b) => a.name.localeCompare(b.name)));
+  };
 
   const fetchTasks = useCallback(async () => {
     const current = ++request.current;
@@ -193,7 +202,7 @@ export function TasksView({
       setIsCreateOpen(false);
       setCreateInitialStatus('TODO');
       setCreateDueDate('');
-      if (!projectId) tagService.getTags().then(setUserTags).catch(() => {});
+      tagService.getTags(workspaceId).then(setUserTags).catch(() => {});
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
@@ -208,7 +217,7 @@ export function TasksView({
       await taskService.updateTask(editingTask.id, data);
       toast.success('Task updated successfully!');
       setEditingTask(null);
-      if (!projectId) tagService.getTags().then(setUserTags).catch(() => {});
+      tagService.getTags(workspaceId).then(setUserTags).catch(() => {});
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
@@ -536,6 +545,8 @@ export function TasksView({
         onSubmit={handleCreateTask}
         initialDueDate={createDueDate}
         members={project?.workspace.members}
+        workspaceId={workspaceId}
+        onTagCreated={handleTagCreated}
         initialStatus={createInitialStatus}
         isLoading={isSubmitting}
       />
@@ -546,6 +557,8 @@ export function TasksView({
         onSubmit={handleUpdateTask}
         task={editingTask}
         members={project?.workspace.members}
+        workspaceId={workspaceId}
+        onTagCreated={handleTagCreated}
         isLoading={isSubmitting}
       />
 

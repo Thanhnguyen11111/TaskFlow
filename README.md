@@ -25,6 +25,8 @@ TaskFlow is a full-stack web app for managing personal tasks, deadlines, and pro
 
 Workspace owners create projects and manage membership. Under **Members**, enter the recipient's email and select **Send invitation**. The recipient opens the emailed link, signs in or registers with the invited email, and selects **Join workspace**. An invitation expires after seven days. Sending a fresh invitation invalidates the previous link for that address. Owners and Members can manage project tasks, choose a workspace member as the assignee, and use **Assigned to me** to filter the project.
 
+Create or select a workspace tag in the **Tags** section when adding or editing a project task. Members can reuse those tags across projects in the same workspace and filter each project by tag.
+
 ## Run locally from scratch
 
 ### 1. Install the tools and get the source

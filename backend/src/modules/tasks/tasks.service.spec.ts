@@ -23,6 +23,7 @@ describe('TasksService', () => {
     };
     project: { findFirst: jest.Mock };
     workspaceMember: { findFirst: jest.Mock };
+    workspaceTag: { count: jest.Mock };
     taskActivity: { create: jest.Mock };
     notification: { create: jest.Mock; deleteMany: jest.Mock };
     taskEmail: { create: jest.Mock; updateMany: jest.Mock; deleteMany: jest.Mock; upsert: jest.Mock };
@@ -47,6 +48,7 @@ describe('TasksService', () => {
       },
       project: { findFirst: jest.fn() },
       workspaceMember: { findFirst: jest.fn() },
+      workspaceTag: { count: jest.fn() },
       taskActivity: { create: jest.fn() },
       notification: { create: jest.fn(), deleteMany: jest.fn() },
       taskEmail: { create: jest.fn(), updateMany: jest.fn(), deleteMany: jest.fn(), upsert: jest.fn() },
@@ -138,6 +140,33 @@ describe('TasksService', () => {
     expect(prisma.workspaceMember.findFirst).toHaveBeenCalledWith({
       where: { id: 'foreign-member', workspaceId: 'workspace-1' },
       select: { id: true },
+    });
+    expect(prisma.task.create).not.toHaveBeenCalled();
+  });
+
+  it('connects workspace tags when creating a project task and returns them as task tags', async () => {
+    const tag = { id: 'workspace-tag', name: 'Launch', color: '#6366f1' };
+    prisma.project.findFirst.mockResolvedValue({ workspaceId: 'workspace-1' });
+    prisma.workspaceTag.count.mockResolvedValue(1);
+    prisma.task.create.mockResolvedValue({ id: 'task-1', projectId: 'project-1', tags: [], workspaceTags: [tag] });
+
+    const result = await service.create('member-1', { title: 'Review', projectId: 'project-1', tagIds: [tag.id] });
+
+    expect(result.tags).toEqual([tag]);
+    expect(prisma.task.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ workspaceTags: { connect: [{ id: tag.id }] } }),
+    }));
+    expect(prisma.tag.count).not.toHaveBeenCalled();
+  });
+
+  it('rejects tags from outside the task workspace', async () => {
+    prisma.project.findFirst.mockResolvedValue({ workspaceId: 'workspace-1' });
+    prisma.workspaceTag.count.mockResolvedValue(0);
+    await expect(service.create('member-1', {
+      title: 'Review', projectId: 'project-1', tagIds: ['another-workspace-tag'],
+    })).rejects.toThrow('Tags must belong to this workspace');
+    expect(prisma.workspaceTag.count).toHaveBeenCalledWith({
+      where: { id: { in: ['another-workspace-tag'] }, workspaceId: 'workspace-1' },
     });
     expect(prisma.task.create).not.toHaveBeenCalled();
   });

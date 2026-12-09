@@ -95,7 +95,8 @@ export interface Tag {
   id: string;
   name: string;
   color: string;
-  userId: string;
+  userId?: string;
+  workspaceId?: string;
   createdAt?: string;
   updatedAt?: string;
   _count?: { tasks: number };

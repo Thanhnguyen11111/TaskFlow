@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, Header, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { CurrentUser, CurrentUserData } from '../../common/decorators/current-user.decorator';
+import { CreateTagDto } from '../tags/dto/create-tag.dto';
 import { CreateProjectDto, CreateWorkspaceDto, InviteMemberDto, JoinWorkspaceDto } from './workspace.dto';
 import { WorkspacesService } from './workspaces.service';
 
@@ -30,6 +31,17 @@ export class WorkspacesController {
   @Post(':id/projects')
   createProject(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: CreateProjectDto) {
     return this.workspaces.createProject(userId, id, body);
+  }
+
+  @Get(':id/tags')
+  @Header('Cache-Control', 'private, no-store')
+  listTags(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string) {
+    return this.workspaces.listTags(userId, id);
+  }
+
+  @Post(':id/tags')
+  createTag(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: CreateTagDto) {
+    return this.workspaces.createTag(userId, id, body);
   }
 
   @Get(':id/projects/:projectId')
