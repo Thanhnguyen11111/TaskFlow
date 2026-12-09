@@ -27,6 +27,8 @@ Workspace owners create projects and manage membership. Under **Members**, enter
 
 Create or select a workspace tag in the **Tags** section when adding or editing a project task. Members can reuse those tags across projects in the same workspace and filter each project by tag.
 
+Project tasks update live in List, Board, Calendar, and open task details. Personal task views also update across tabs signed in to the same account. The workspace owner can open **Audit log** from the workspace page to see who changed tasks, added comments or checklist steps, and managed projects, tags, or membership. The log starts recording when this feature is installed and keeps deletion entries.
+
 ## Run locally from scratch
 
 ### 1. Install the tools and get the source
@@ -150,6 +152,7 @@ Set `REDIS_URL=redis://127.0.0.1:6379` in `backend/.env`, configure SMTP as abov
 | Prisma rejects the database login | Confirm that the database and user in `DATABASE_URL` match the MySQL instance. The Compose initialization settings apply when the data volume is first created. |
 | The frontend loads but login fails to reach the API | Open Swagger to verify the backend. Use `localhost` consistently and set `CORS_ORIGIN` in `backend/.env` to the exact frontend origin if it differs from `http://localhost:3000`. |
 | PowerShell blocks `npm.ps1` | Run the same commands with `npm.cmd` in PowerShell, or run them in Command Prompt. |
+| The project stays on **Connecting live updates…** | Make sure `CORS_ORIGIN` matches the frontend origin. Forward WebSocket upgrades for `/api/socket.io/` if you use a reverse proxy. Live connections are shared within one backend process. |
 
 To stop the apps, press **Ctrl+C** in both terminals. From the repository root, run `docker compose stop mysql` to stop the database container and keep its data.
 

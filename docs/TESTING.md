@@ -176,6 +176,18 @@ Start Redis and connect a local SMTP test inbox using the [background email setu
 | **MAIL-03** | Create two assigned project tasks with deadlines just beyond the 24-hour window. Complete the first and reassign the second before the threshold. | The inbox receives no reminder for the completed task. The second task's reminder goes only to the new assignee. |
 | **MAIL-04** | Stop local Redis, create a task due in one hour and restart Redis. | The task saves while Redis is offline. One reminder arrives after the worker reconnects. |
 
+### 3.11 Live Task Updates and Workspace Audit
+
+Use two browser profiles with the workspace Owner and Member signed in. Run `npm run prisma:push` in `backend/` for the latest schema.
+
+| ID | Steps | Expected result |
+|---|---|---|
+| **LIVE-01** | Open a project in both profiles. In one profile, create a task, move it on the Board, and change its deadline on Calendar. | The other profile updates the active view and member progress without a page reload. |
+| **LIVE-02** | Open the same task in both profiles. Add a comment and complete a checklist step in one profile, then delete the task. | The other profile sees the new comment and checklist state. The open detail closes when the task is deleted. |
+| **LIVE-03** | Disconnect the Member's browser briefly while the Owner edits a task. Reconnect, then remove the Member from the workspace. | The Member sees the latest changes after reconnecting. Removal closes the live workspace connection and returns the Member to Workspaces. |
+| **AUDIT-01** | As Owner, change a task's status and assignee, then delete it and open **Audit log** from the workspace page. | Entries show the actor, time and changed values. The deletion entry still shows the task title. |
+| **AUDIT-02** | As Member or an unrelated user, try to open the workspace audit URL directly. Create a personal task as the Owner. | Only the Owner can read the workspace audit. The personal task has no workspace audit entry. |
+
 ---
 
 ## 4. Bug Reporting Template

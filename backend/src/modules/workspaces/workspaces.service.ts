@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
-import { serializableTransaction } from '../../prisma/serializable-transaction';
+import { CollaborationService } from '../collaboration/collaboration.service';
 import { CreateTagDto } from '../tags/dto/create-tag.dto';
 import { CreateProjectDto } from './workspace.dto';
 import { WorkspaceInviteMailer } from './workspace-invite-mailer';
@@ -20,7 +20,11 @@ function hashCode(code: string) {
 
 @Injectable()
 export class WorkspacesService {
-  constructor(private readonly prisma: PrismaService, private readonly inviteMailer: WorkspaceInviteMailer) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly inviteMailer: WorkspaceInviteMailer,
+    private readonly collaboration: CollaborationService,
+  ) {}
 
   async list(userId: string) {
     const memberships = await this.prisma.workspaceMember.findMany({
@@ -37,9 +41,13 @@ export class WorkspacesService {
   }
 
   create(userId: string, name: string) {
-    return this.prisma.workspace.create({
-      data: { name: name.trim(), members: { create: { userId, role: 'OWNER' } } },
-      select: { id: true, name: true },
+    return this.collaboration.mutate(userId, async (change) => {
+      const workspace = await change.db.workspace.create({
+        data: { name: name.trim(), members: { create: { userId, role: 'OWNER' } } },
+        select: { id: true, name: true },
+      });
+      await change.audit({ workspaceId: workspace.id, action: 'WORKSPACE_CREATED', subjectId: workspace.id, subject: workspace.name });
+      return workspace;
     });
   }
 
@@ -63,9 +71,10 @@ export class WorkspacesService {
 
   async createProject(userId: string, workspaceId: string, dto: CreateProjectDto) {
     try {
-      return await this.prisma.$transaction(async (db) => {
+      return await this.collaboration.mutate(userId, async (change) => {
+        const db = change.db;
         await requireWorkspaceOwner(db, userId, workspaceId);
-        return db.project.create({
+        const project = await db.project.create({
           data: {
             workspaceId,
             name: dto.name.trim(),
@@ -73,6 +82,8 @@ export class WorkspacesService {
           },
           select: { id: true, name: true, description: true },
         });
+        await change.audit({ workspaceId, action: 'PROJECT_CREATED', subjectId: project.id, subject: project.name });
+        return project;
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
@@ -104,6 +115,22 @@ export class WorkspacesService {
     });
   }
 
+  async listAudit(userId: string, workspaceId: string, cursor?: string) {
+    await requireWorkspaceOwner(this.prisma, userId, workspaceId);
+    if (cursor && !await this.prisma.workspaceAuditEntry.findFirst({ where: { id: cursor, workspaceId }, select: { id: true } })) {
+      throw new NotFoundException('Audit entry not found');
+    }
+    const pageSize = 30;
+    const entries = await this.prisma.workspaceAuditEntry.findMany({
+      where: { workspaceId, workspace: { members: { some: { userId, role: 'OWNER' } } } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: pageSize + 1,
+      ...(cursor && { cursor: { id: cursor }, skip: 1 }),
+      select: { id: true, action: true, subjectId: true, subject: true, details: true, createdAt: true, actor: { select: { name: true } } },
+    });
+    return { entries: entries.slice(0, pageSize), nextCursor: entries.length > pageSize ? entries[pageSize - 1].id : null };
+  }
+
   async createTag(userId: string, workspaceId: string, dto: CreateTagDto) {
     const name = dto.name.trim();
     if (!name) throw new BadRequestException('Tag name is required');
@@ -113,9 +140,12 @@ export class WorkspacesService {
       : inputColor;
 
     try {
-      return await serializableTransaction(this.prisma, async (db) => {
+      return await this.collaboration.mutate(userId, async (change) => {
+        const db = change.db;
         await requireWorkspaceMember(db, userId, workspaceId);
-        return db.workspaceTag.create({ data: { name, color, workspaceId } });
+        const tag = await db.workspaceTag.create({ data: { name, color, workspaceId } });
+        await change.audit({ workspaceId, action: 'TAG_CREATED', subjectId: tag.id, subject: tag.name });
+        return tag;
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
@@ -172,7 +202,8 @@ export class WorkspacesService {
     const email = emailAddress.trim().toLowerCase();
     const code = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + 7 * 86_400_000);
-    const workspaceName = await this.prisma.$transaction(async (db) => {
+    const workspaceName = await this.collaboration.mutate(userId, async (change) => {
+      const db = change.db;
       await requireWorkspaceOwner(db, userId, workspaceId);
       const existing = await db.workspaceMember.findFirst({ where: { workspaceId, user: { email } } });
       if (existing) throw new ConflictException('This account is already a workspace member');
@@ -183,6 +214,7 @@ export class WorkspacesService {
         create: { workspaceId, email, tokenHash, expiresAt },
         update: { tokenHash, expiresAt, acceptedAt: null },
       });
+      await change.audit({ workspaceId, action: 'MEMBER_INVITED', subject: email });
       return workspace.name;
     });
     const link = this.inviteMailer.link(code);
@@ -191,7 +223,8 @@ export class WorkspacesService {
   }
 
   async join(userId: string, email: string, code: string) {
-    return this.prisma.$transaction(async (db) => {
+    return this.collaboration.mutate(userId, async (change) => {
+      const db = change.db;
       const invite = await db.workspaceInvite.findUnique({ where: { tokenHash: hashCode(code) } });
       const now = new Date();
       if (!invite || invite.email !== email.toLowerCase() || invite.expiresAt <= now) {
@@ -207,20 +240,28 @@ export class WorkspacesService {
         await requireWorkspaceMember(db, userId, workspaceId);
         return { workspaceId };
       }
-      await db.workspaceMember.upsert({
+      const joined = await db.workspaceMember.upsert({
         where: { workspaceId_userId: membership },
         create: membership,
         update: {},
+        select: { id: true, user: { select: { name: true } } },
       });
+      await change.audit({ workspaceId, action: 'MEMBER_JOINED', subjectId: joined.id, subject: joined.user.name });
       return { workspaceId };
     });
   }
 
   async removeMember(userId: string, workspaceId: string, memberId: string) {
-    return this.prisma.$transaction(async (db) => {
+    return this.collaboration.mutate(userId, async (change) => {
+      const db = change.db;
       await requireWorkspaceOwner(db, userId, workspaceId);
-      const removed = await db.workspaceMember.deleteMany({ where: { id: memberId, workspaceId, role: 'MEMBER' } });
-      if (!removed.count) throw new NotFoundException('Member not found');
+      const member = await db.workspaceMember.findFirst({
+        where: { id: memberId, workspaceId, role: 'MEMBER' }, select: { user: { select: { id: true, name: true } } },
+      });
+      if (!member) throw new NotFoundException('Member not found');
+      await db.workspaceMember.delete({ where: { id: memberId } });
+      await change.audit({ workspaceId, action: 'MEMBER_REMOVED', subjectId: memberId, subject: member.user.name });
+      change.revokeMember(workspaceId, member.user.id);
       return { id: memberId };
     });
   }

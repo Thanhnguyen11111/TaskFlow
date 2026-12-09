@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Copy, FolderKanban } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Copy, FolderKanban, History } from 'lucide-react';
 import { Button } from '../../../../components/ui/button';
 import { ConfirmDialog } from '../../../../components/ui/confirm-dialog';
 import { Input } from '../../../../components/ui/input';
@@ -88,7 +88,13 @@ function WorkspacePanel({ workspaceId }: { workspaceId: string }) {
       {!workspace && !loadError && <p role="status" className="text-sm text-[var(--ink-3)]">Loading workspace…</p>}
       {workspace && (
         <>
-          <h1 className="break-words text-3xl font-extrabold tracking-tight">{workspace.name}</h1>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="min-w-0 break-words text-3xl font-extrabold tracking-tight">{workspace.name}</h1>
+            {workspace.role === 'OWNER' && <Link href={`/workspaces/${workspaceId}/audit`}
+              className="inline-flex items-center gap-2 rounded-[10px] border border-[var(--edge-strong)] px-3 py-2 text-sm font-semibold hover:bg-[var(--surface-2)]">
+              <History className="size-4" /> Audit log
+            </Link>}
+          </div>
           <div className="grid gap-5 lg:grid-cols-2">
             <section className="space-y-3 min-w-0" aria-labelledby="projects-heading">
               <h2 id="projects-heading" className="text-lg font-bold">Projects</h2>

@@ -34,7 +34,8 @@ import { EmptyState } from '../../components/ui/empty-state';
 import { TaskRowSkeleton } from '../../components/ui/skeleton';
 import { Button } from '../../components/ui/button';
 import { useToast } from '../../components/ui/toast';
-import { getErrorMessage } from '../../lib/api-client';
+import { getErrorMessage, isMissingResource } from '../../lib/api-client';
+import { useWorkspaceRealtime } from '../../hooks/use-workspace-realtime';
 import { CalendarView } from './calendar-view';
 import { downloadTasks } from './export-tasks';
 import { ProjectProgress } from './project-progress';
@@ -51,10 +52,12 @@ export function TasksView({
   isCreateOpen,
   setIsCreateOpen,
   project,
+  refreshProject,
 }: {
   isCreateOpen: boolean;
   setIsCreateOpen: (open: boolean) => void;
   project?: ProjectDetail;
+  refreshProject?: () => void;
 }) {
   const projectId = project?.id;
   const workspaceId = project?.workspace.id;
@@ -70,6 +73,9 @@ export function TasksView({
   const [isExporting, setIsExporting] = useState(false);
   const [calendarTasks, setCalendarTasks] = useState<Task[]>([]);
   const request = useRef(0);
+  const liveRefresh = useRef<ReturnType<typeof setTimeout>>();
+  const changedTaskIds = useRef(new Set<string>());
+  const refreshAll = useRef(false);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -90,6 +96,8 @@ export function TasksView({
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [deletingTask, setDeletingTask] = useState<Task | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [progressRevision, setProgressRevision] = useState(0);
+  const [detailRevision, setDetailRevision] = useState(0);
 
   const toast = useToast();
 
@@ -105,9 +113,9 @@ export function TasksView({
     setUserTags((tags) => [...tags, tag].sort((a, b) => a.name.localeCompare(b.name)));
   };
 
-  const fetchTasks = useCallback(async () => {
+  const fetchTasks = useCallback(async (quiet = false) => {
     const current = ++request.current;
-    setIsLoading(true);
+    if (!quiet) setIsLoading(true);
     try {
       if (viewMode === 'calendar') {
         const year = month.getFullYear();
@@ -128,7 +136,7 @@ export function TasksView({
       }
       setTasksData(res);
     } catch (error) {
-      if (current === request.current) toast.error(getErrorMessage(error));
+      if (current === request.current && !quiet) toast.error(getErrorMessage(error));
     } finally {
       if (current === request.current) setIsLoading(false);
     }
@@ -136,10 +144,11 @@ export function TasksView({
 
   useEffect(() => {
     fetchTasks();
-    window.addEventListener(TASKS_CHANGED, fetchTasks);
+    const refresh = () => { void fetchTasks(); };
+    window.addEventListener(TASKS_CHANGED, refresh);
     return () => {
       request.current++;
-      window.removeEventListener(TASKS_CHANGED, fetchTasks);
+      window.removeEventListener(TASKS_CHANGED, refresh);
     };
   }, [fetchTasks]);
 
@@ -156,14 +165,67 @@ export function TasksView({
     return () => { active = false; };
   }, [linkedTaskId, projectId, toast]);
 
-  const closeTask = () => {
+  const closeTask = useCallback(() => {
     setSelectedTask(null);
     if (linkedTaskId) {
       const params = new URLSearchParams(searchParams.toString());
       params.delete('task');
       router.replace(params.size ? `${pathname}?${params}` : pathname, { scroll: false });
     }
+  }, [linkedTaskId, pathname, router, searchParams]);
+
+  const selectedTaskId = selectedTask?.id;
+  const latestRefresh = useRef({ fetchTasks, selectedTaskId, closeTask });
+  latestRefresh.current = { fetchTasks, selectedTaskId, closeTask };
+  const detailRequest = useRef(0);
+
+  useEffect(() => () => {
+    clearTimeout(liveRefresh.current);
+    detailRequest.current++;
+  }, []);
+
+  const queueRefresh = (taskIds?: string[]) => {
+    if (!taskIds) refreshAll.current = true;
+    taskIds?.forEach((id) => changedTaskIds.current.add(id));
+    if (liveRefresh.current) return;
+    liveRefresh.current = setTimeout(() => {
+      liveRefresh.current = undefined;
+      const latest = latestRefresh.current;
+      const id = latest.selectedTaskId;
+      const refreshDetail = id && (refreshAll.current || changedTaskIds.current.has(id));
+      refreshAll.current = false;
+      changedTaskIds.current.clear();
+      void latest.fetchTasks(true);
+      setProgressRevision((value) => value + 1);
+      if (!refreshDetail || !id) return;
+      const current = ++detailRequest.current;
+      taskService.getTaskById(id).then((updated) => {
+        if (current !== detailRequest.current || latestRefresh.current.selectedTaskId !== id) return;
+        setSelectedTask((task) => task?.id === id ? updated : task);
+        setDetailRevision((value) => value + 1);
+      }).catch((error) => {
+        if (current === detailRequest.current && latestRefresh.current.selectedTaskId === id && isMissingResource(error)) {
+          latestRefresh.current.closeTask();
+        }
+      });
+    }, 100);
   };
+
+  const syncProjectMetadata = () => {
+    if (!workspaceId) return;
+    refreshProject?.();
+    tagService.getTags(workspaceId).then(setUserTags).catch(() => {});
+  };
+  const live = useWorkspaceRealtime(workspaceId, {
+    onReady: () => { syncProjectMetadata(); queueRefresh(); },
+    onTasks: ({ projectId: changedProject, taskIds }) => {
+      if (changedProject === (projectId ?? null)) queueRefresh(taskIds);
+    },
+    onWorkspace: ({ projectMetadataChanged }) => {
+      if (projectMetadataChanged) { syncProjectMetadata(); queueRefresh(); }
+    },
+    onRevoked: () => router.replace('/workspaces'),
+  });
 
   const handleViewModeChange = (mode: ViewMode) => {
     setCheckedIds([]);
@@ -313,6 +375,10 @@ export function TasksView({
           <h1 className="break-words text-2xl sm:text-3xl font-extrabold tracking-[-0.03em] text-[var(--ink)]">
             {project?.name ?? 'My Tasks'}
           </h1>
+          {project && <p role="status" className="mt-1 flex items-center gap-2 text-xs text-[var(--ink-3)]">
+            <span aria-hidden="true" className={`size-2 rounded-full ${live ? 'bg-[var(--mint)]' : 'bg-[var(--ink-3)]'}`} />
+            {live ? 'Live updates connected' : 'Connecting live updates…'}
+          </p>}
           {(!project || project.description) && (
             <p className="mt-1 break-words text-sm text-[var(--ink-3)]">
               {project ? project.description : 'Your personal tasks, in one place.'}
@@ -346,7 +412,7 @@ export function TasksView({
         </div>
       </div>
 
-      {project && <ProjectProgress projectId={project.id} workspaceId={project.workspace.id} />}
+      {project && <ProjectProgress projectId={project.id} workspaceId={project.workspace.id} revision={progressRevision} />}
 
       <TaskFilterBar
         filters={filters}
@@ -563,6 +629,7 @@ export function TasksView({
       />
 
       <TaskDetailModal
+        remoteActivityRevision={detailRevision}
         key={selectedTask?.id}
         isOpen={!!selectedTask}
         onClose={closeTask}

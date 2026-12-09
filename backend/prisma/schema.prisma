@@ -55,6 +55,22 @@ enum WorkspaceRole {
   MEMBER
 }
 
+enum WorkspaceAuditAction {
+  WORKSPACE_CREATED
+  PROJECT_CREATED
+  MEMBER_INVITED
+  MEMBER_JOINED
+  MEMBER_REMOVED
+  TAG_CREATED
+  TASK_CREATED
+  TASK_UPDATED
+  TASK_DELETED
+  COMMENT_ADDED
+  SUBTASK_CREATED
+  SUBTASK_UPDATED
+  SUBTASK_DELETED
+}
+
 model User {
   id                   String            @id @default(uuid())
   email                String            @unique
@@ -68,6 +84,7 @@ model User {
   notifications        Notification[]    @relation("NotificationRecipient")
   notificationActions  Notification[]    @relation("NotificationActor")
   taskEmails           TaskEmail[]
+  workspaceAudit       WorkspaceAuditEntry[]
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
 
@@ -131,9 +148,26 @@ model Workspace {
   projects    Project[]
   tags        WorkspaceTag[]
   invitations WorkspaceInvite[]
+  audit       WorkspaceAuditEntry[]
   createdAt   DateTime          @default(now())
 
   @@map("workspaces")
+}
+
+model WorkspaceAuditEntry {
+  id          String               @id @default(uuid())
+  workspaceId String
+  workspace   Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actorId     String?
+  actor       User?                @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action      WorkspaceAuditAction
+  subjectId   String?
+  subject     String               @db.VarChar(255)
+  details     Json?
+  createdAt   DateTime             @default(now())
+
+  @@index([workspaceId, createdAt, id])
+  @@map("workspace_audit_entries")
 }
 
 model WorkspaceTag {

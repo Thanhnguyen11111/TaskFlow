@@ -2,9 +2,12 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { TasksService } from './tasks.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { CollaborationService } from '../collaboration/collaboration.service';
+import { WorkspaceRealtime } from '../collaboration/workspace-realtime';
 
 describe('TasksService', () => {
   let service: TasksService;
+  let realtime: { publishWorkspace: jest.Mock; publishTasks: jest.Mock };
   let prisma: {
     $transaction: jest.Mock;
     task: {
@@ -27,9 +30,11 @@ describe('TasksService', () => {
     taskActivity: { create: jest.Mock };
     notification: { create: jest.Mock; deleteMany: jest.Mock };
     taskEmail: { create: jest.Mock; updateMany: jest.Mock; deleteMany: jest.Mock; upsert: jest.Mock };
+    workspaceAuditEntry: { create: jest.Mock };
   };
 
   beforeEach(async () => {
+    realtime = { publishWorkspace: jest.fn(), publishTasks: jest.fn() };
     prisma = {
       $transaction: jest.fn((work) => work(prisma)),
       task: {
@@ -52,11 +57,14 @@ describe('TasksService', () => {
       taskActivity: { create: jest.fn() },
       notification: { create: jest.fn(), deleteMany: jest.fn() },
       taskEmail: { create: jest.fn(), updateMany: jest.fn(), deleteMany: jest.fn(), upsert: jest.fn() },
+      workspaceAuditEntry: { create: jest.fn() },
     };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TasksService,
+        CollaborationService,
+        { provide: WorkspaceRealtime, useValue: realtime },
         {
           provide: PrismaService,
           useValue: prisma,
@@ -219,6 +227,24 @@ describe('TasksService', () => {
     expect(prisma.notification.deleteMany).not.toHaveBeenCalled();
     expect(prisma.notification.create).not.toHaveBeenCalled();
     expect(prisma.taskEmail.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('records workspace changes in the transaction and broadcasts after it commits', async () => {
+    const task = { id: 'task', title: 'Review', status: 'TODO', projectId: 'project', project: { workspaceId: 'workspace' } };
+    prisma.task.findFirst.mockResolvedValue(task);
+    prisma.task.update.mockResolvedValue({ ...task, status: 'IN_PROGRESS' });
+    prisma.$transaction.mockImplementationOnce(async (work) => {
+      const result = await work(prisma);
+      expect(prisma.workspaceAuditEntry.create).toHaveBeenCalledWith({ data: {
+        workspaceId: 'workspace', actorId: 'editor', action: 'TASK_UPDATED', subject: 'Review', subjectId: 'task',
+        details: { changes: [{ field: 'Status', from: 'TODO', to: 'IN_PROGRESS' }] },
+      } });
+      expect(realtime.publishTasks).not.toHaveBeenCalled();
+      return result;
+    });
+
+    await service.updateStatus('editor', task.id, { status: 'IN_PROGRESS' });
+    expect(realtime.publishTasks).toHaveBeenCalledWith('editor', 'workspace', 'project', ['task']);
   });
 
   it('reschedules the deadline email when a task is moved to another day', async () => {

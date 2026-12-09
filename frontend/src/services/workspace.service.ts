@@ -9,6 +9,29 @@ export interface WorkspaceInvitation {
   delivery: 'sent' | 'not-configured' | 'failed';
 }
 
+export interface WorkspaceAuditEntry {
+  id: string;
+  action: keyof typeof workspaceAuditLabels;
+  subjectId: string | null;
+  subject: string;
+  details: {
+    changes?: { field: string; from?: string | null; to?: string | null }[];
+    step?: string;
+    completed?: boolean;
+    note?: string;
+  } | null;
+  createdAt: string;
+  actor: { name: string } | null;
+}
+
+export const workspaceAuditLabels = {
+  WORKSPACE_CREATED: 'Created workspace', PROJECT_CREATED: 'Created project', MEMBER_INVITED: 'Invited member',
+  MEMBER_JOINED: 'Joined workspace', MEMBER_REMOVED: 'Removed member', TAG_CREATED: 'Created tag',
+  TASK_CREATED: 'Created task', TASK_UPDATED: 'Updated task', TASK_DELETED: 'Deleted task',
+  COMMENT_ADDED: 'Added comment', SUBTASK_CREATED: 'Added checklist step',
+  SUBTASK_UPDATED: 'Updated checklist step', SUBTASK_DELETED: 'Deleted checklist step',
+};
+
 export const workspaceService = {
   async list() {
     const { data } = await apiClient.get<WorkspaceSummary[]>('/workspaces');
@@ -27,6 +50,13 @@ export const workspaceService = {
 
   async get(id: string) {
     const { data } = await apiClient.get<WorkspaceDetail>(`/workspaces/${id}`);
+    return data;
+  },
+
+  async getAudit(id: string, cursor?: string) {
+    const { data } = await apiClient.get<{ entries: WorkspaceAuditEntry[]; nextCursor: string | null }>(
+      `/workspaces/${id}/audit`, { params: { cursor } },
+    );
     return data;
   },
 

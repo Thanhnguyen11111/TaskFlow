@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { serializableTransaction } from '../../prisma/serializable-transaction';
+import { CollaborationChange, CollaborationService } from '../collaboration/collaboration.service';
 import { scheduleDeadlineEmail } from '../mail/task-email-events';
 import { notifyAssignee, notifyCommentParticipants } from '../notifications/notification-events';
 import { projectTaskAccess, taskAccess } from './task-access';
@@ -48,6 +48,7 @@ function utcInstant(local: Date, timeZone: string) {
 
 const TASK_INCLUDE = {
   assignee: { select: { id: true, user: { select: { id: true, name: true } } } },
+  project: { select: { workspaceId: true } },
   tags: true,
   workspaceTags: true,
   subtasks: {
@@ -57,23 +58,49 @@ const TASK_INCLUDE = {
 
 type TaskWithRelations = Prisma.TaskGetPayload<{ include: typeof TASK_INCLUDE }>;
 
-function taskResponse({ workspaceTags, tags, ...task }: TaskWithRelations) {
+function taskResponse({ workspaceTags, tags, project: _project, ...task }: TaskWithRelations) {
   return { ...task, tags: task.projectId ? workspaceTags : tags };
+}
+
+function describeTaskChanges(before: TaskWithRelations, after: TaskWithRelations, dto: UpdateTaskDto) {
+  const changes: Prisma.InputJsonObject[] = [
+    ['Title', dto.title, before.title, after.title],
+    ['Status', dto.status, before.status, after.status],
+    ['Priority', dto.priority, before.priority, after.priority],
+    ['Deadline', dto.dueDate, before.dueDate?.toISOString(), after.dueDate?.toISOString()],
+    ['Recurrence', dto.recurrence, before.recurrence, after.recurrence],
+    ['Recurrence time zone', dto.recurrenceTimeZone, before.recurrenceTimeZone, after.recurrenceTimeZone],
+  ].flatMap(([field, input, from, to]) => input !== undefined && (from ?? null) !== (to ?? null)
+    ? [{ field: String(field), from: from ?? null, to: to ?? null }]
+    : []);
+  if (dto.assigneeId !== undefined && before.assigneeId !== after.assigneeId) {
+    changes.push({ field: 'Assignee', from: before.assignee?.user.name ?? null, to: after.assignee?.user.name ?? null });
+  }
+  if (dto.tagIds !== undefined) {
+    const oldTags = (before.projectId ? before.workspaceTags : before.tags) ?? [];
+    const newTags = (after.projectId ? after.workspaceTags : after.tags) ?? [];
+    const ids = (tags: typeof oldTags) => tags.map(({ id }) => id).sort().join(',');
+    if (ids(oldTags) !== ids(newTags)) {
+      const names = (tags: typeof oldTags) => tags.map(({ name }) => name).sort().join(', ') || null;
+      changes.push({ field: 'Tags', from: names(oldTags), to: names(newTags) });
+    }
+  }
+  if (dto.description !== undefined && before.description !== after.description) changes.push({ field: 'Description' });
+  return changes;
 }
 
 @Injectable()
 export class TasksService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private collaboration: CollaborationService) {}
 
   async create(userId: string, createTaskDto: CreateTaskDto) {
-    if (createTaskDto.status !== 'DONE' && !createTaskDto.projectId && !createTaskDto.dueDate) {
-      return taskResponse(await this.createTask(this.prisma, userId, createTaskDto));
-    }
-    const task = await serializableTransaction(this.prisma, async (tx) => {
+    const task = await this.collaboration.mutate(userId, async (change) => {
+      const tx = change.db;
       const task = await this.createTask(tx, userId, createTaskDto);
       await notifyAssignee(tx, task.id, task.assignee?.user.id, userId);
       await scheduleDeadlineEmail(tx, task);
-      return createTaskDto.status === 'DONE' ? this.createNextOccurrence(tx, task) : task;
+      await change.task(task, 'TASK_CREATED');
+      return createTaskDto.status === 'DONE' ? this.createNextOccurrence(change, task) : task;
     });
     return taskResponse(task);
   }
@@ -195,13 +222,15 @@ export class TasksService {
   }
 
   async addNote(userId: string, taskId: string, message: string) {
-    return serializableTransaction(this.prisma, async (tx) => {
+    return this.collaboration.mutate(userId, async (change) => {
+      const tx = change.db;
       const task = await this.findAccessibleTask(userId, taskId, tx);
       const note = await tx.taskActivity.create({
         data: { taskId, authorId: userId, kind: 'NOTE', message: message.trim() },
         include: { author: { select: { id: true, name: true } } },
       });
       if (task.projectId) await notifyCommentParticipants(tx, { ...task, projectId: task.projectId }, userId);
+      await change.task(task, 'COMMENT_ADDED');
       return note;
     });
   }
@@ -261,7 +290,7 @@ export class TasksService {
   }
 
   async update(userId: string, id: string, dto: UpdateTaskDto) {
-    const task = await serializableTransaction(this.prisma, (tx) => this.applyTaskUpdate(tx, userId, id, dto));
+    const task = await this.collaboration.mutate(userId, (change) => this.applyTaskUpdate(change, userId, id, dto));
     return taskResponse(task);
   }
 
@@ -271,10 +300,10 @@ export class TasksService {
 
   async bulkStatus(userId: string, ids: string[], status: TaskStatus, projectId?: string) {
     const uniqueIds = [...new Set(ids)].sort();
-    await serializableTransaction(this.prisma, async (tx) => {
-      const scope = await this.scope(tx, userId, projectId);
+    await this.collaboration.mutate(userId, async (change) => {
+      const scope = await this.scope(change.db, userId, projectId);
       for (const id of uniqueIds) {
-        await this.applyTaskUpdate(tx, userId, id, { status }, scope);
+        await this.applyTaskUpdate(change, userId, id, { status }, scope);
       }
     });
     return { count: uniqueIds.length };
@@ -282,23 +311,28 @@ export class TasksService {
 
   async bulkDelete(userId: string, ids: string[], projectId?: string) {
     const uniqueIds = [...new Set(ids)];
-    return serializableTransaction(this.prisma, async (tx) => {
+    return this.collaboration.mutate(userId, async (change) => {
+      const tx = change.db;
       const scope = await this.scope(tx, userId, projectId);
-      const result = await tx.task.deleteMany({ where: { ...scope, id: { in: uniqueIds } } });
-      if (result.count !== uniqueIds.length) {
+      const where = { ...scope, id: { in: uniqueIds } };
+      const tasks = await tx.task.findMany({ where, select: { id: true, title: true, projectId: true, project: TASK_INCLUDE.project } });
+      if (tasks.length !== uniqueIds.length) {
         throw new NotFoundException('One or more selected tasks were not found');
       }
+      const result = await tx.task.deleteMany({ where });
+      for (const task of tasks) await change.task(task, 'TASK_DELETED');
       return result;
     });
   }
 
   private async applyTaskUpdate(
-    tx: Prisma.TransactionClient,
+    change: CollaborationChange,
     userId: string,
     id: string,
     dto: UpdateTaskDto,
     scope?: Prisma.TaskWhereInput,
   ) {
+    const tx = change.db;
     const existing = await this.findAccessibleTask(userId, id, tx, scope);
     const { tagIds, title, description, priority, status, dueDate, recurrence, recurrenceTimeZone, assigneeId } = dto;
     if (assigneeId !== undefined || tagIds?.length) {
@@ -361,15 +395,18 @@ export class TasksService {
       await notifyAssignee(tx, id, updated.assignee?.user.id, userId);
     }
     if (reassigned || rescheduled || reopened) await scheduleDeadlineEmail(tx, updated);
-    return completed ? this.createNextOccurrence(tx, updated) : updated;
+    const fields = describeTaskChanges(existing, updated, dto);
+    if (fields.length) await change.task(updated, 'TASK_UPDATED', { changes: fields });
+    return completed ? this.createNextOccurrence(change, updated) : updated;
   }
 
   private async createNextOccurrence(
-    tx: Prisma.TransactionClient,
+    change: CollaborationChange,
     task: TaskWithRelations,
   ) {
     if (!task.recurrence || task.nextOccurrenceCreated) return task;
 
+    const tx = change.db;
     const timeZone = task.recurrenceTimeZone ?? 'UTC';
     const date = localClock(task.dueDate ?? new Date(), timeZone);
     const monthDay = task.recurrenceDay ?? date.getUTCDate();
@@ -394,6 +431,7 @@ export class TasksService {
     });
     if (task.assignee) await notifyAssignee(tx, next.id, task.assignee.user.id, null);
     await scheduleDeadlineEmail(tx, { ...next, assignee: task.assignee });
+    await change.task({ ...next, project: task.project }, 'TASK_CREATED', { note: 'Recurring occurrence' });
     return tx.task.update({
       where: { id: task.id },
       data: { nextOccurrenceCreated: true },
@@ -402,13 +440,12 @@ export class TasksService {
   }
 
   async remove(userId: string, id: string) {
-    const result = await this.prisma.task.deleteMany({ where: { id, ...taskAccess(userId) } });
-    if (!result.count) throw new NotFoundException(`Task with ID "${id}" not found`);
-
-    return {
-      message: 'Task deleted successfully',
-      id,
-    };
+    return this.collaboration.mutate(userId, async (change) => {
+      const task = await this.findAccessibleTask(userId, id, change.db);
+      await change.db.task.delete({ where: { id } });
+      await change.task(task, 'TASK_DELETED');
+      return { message: 'Task deleted successfully', id };
+    });
   }
 
   async addSubtask(
@@ -416,16 +453,19 @@ export class TasksService {
     taskId: string,
     createSubtaskDto: CreateSubtaskDto,
   ) {
-    return serializableTransaction(this.prisma, async (tx) => {
-      await this.findAccessibleTask(userId, taskId, tx);
+    return this.collaboration.mutate(userId, async (change) => {
+      const tx = change.db;
+      const task = await this.findAccessibleTask(userId, taskId, tx);
       const last = await tx.subtask.findFirst({
         where: { taskId },
         orderBy: { position: 'desc' },
         select: { position: true },
       });
-      return tx.subtask.create({
+      const subtask = await tx.subtask.create({
         data: { title: createSubtaskDto.title.trim(), position: (last?.position ?? -1) + 1, taskId },
       });
+      await change.task(task, 'SUBTASK_CREATED', { step: subtask.title });
+      return subtask;
     });
   }
 
@@ -435,8 +475,9 @@ export class TasksService {
     subtaskId: string,
     updateSubtaskDto: UpdateSubtaskDto,
   ) {
-    return serializableTransaction(this.prisma, async (tx) => {
-      await this.findAccessibleTask(userId, taskId, tx);
+    return this.collaboration.mutate(userId, async (change) => {
+      const tx = change.db;
+      const task = await this.findAccessibleTask(userId, taskId, tx);
       const existing = await tx.subtask.findFirst({ where: { id: subtaskId, taskId } });
       if (!existing) {
         throw new NotFoundException(`Subtask with ID "${subtaskId}" not found`);
@@ -454,18 +495,22 @@ export class TasksService {
           data: { taskId, kind: 'SUBTASK', message: `Completed checklist step “${updated.title}”` },
         });
       }
+      if (updated.title !== existing.title || updated.isCompleted !== existing.isCompleted) {
+        await change.task(task, 'SUBTASK_UPDATED', { step: updated.title, completed: updated.isCompleted });
+      }
       return updated;
     });
   }
 
   async removeSubtask(userId: string, taskId: string, subtaskId: string) {
-    const result = await this.prisma.subtask.deleteMany({
-      where: { id: subtaskId, taskId, task: taskAccess(userId) },
+    return this.collaboration.mutate(userId, async (change) => {
+      const task = await this.findAccessibleTask(userId, taskId, change.db);
+      const subtask = await change.db.subtask.findFirst({ where: { id: subtaskId, taskId } });
+      if (!subtask) throw new NotFoundException(`Subtask with ID "${subtaskId}" not found`);
+      await change.db.subtask.delete({ where: { id: subtaskId } });
+      await change.task(task, 'SUBTASK_DELETED', { step: subtask.title });
+      return { message: 'Subtask deleted successfully', id: subtaskId };
     });
-    if (!result.count) {
-      throw new NotFoundException(`Subtask with ID "${subtaskId}" not found`);
-    }
-    return { message: 'Subtask deleted successfully', id: subtaskId };
   }
 
   private async validateUserTags(

@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { TasksView } from '../../../../../../features/tasks/tasks-view';
@@ -16,16 +16,23 @@ function ProjectPanel({ workspaceId, projectId }: { workspaceId: string; project
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [error, setError] = useState('');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const request = useRef(0);
+
+  const refreshProject = useCallback(() => {
+    const current = ++request.current;
+    workspaceService.getProject(workspaceId, projectId).then((detail) => {
+      if (current !== request.current) return;
+      setProject(detail);
+      setError('');
+    }).catch((failure) => {
+      if (current === request.current) setError(getErrorMessage(failure));
+    });
+  }, [workspaceId, projectId]);
 
   useEffect(() => {
-    let active = true;
-    workspaceService.getProject(workspaceId, projectId).then((detail) => {
-      if (active) setProject(detail);
-    }).catch((failure) => {
-      if (active) setError(getErrorMessage(failure));
-    });
-    return () => { active = false; };
-  }, [workspaceId, projectId]);
+    refreshProject();
+    return () => { request.current++; };
+  }, [refreshProject]);
 
   return (
     <div className="space-y-5">
@@ -36,7 +43,8 @@ function ProjectPanel({ workspaceId, projectId }: { workspaceId: string; project
       {!error && project?.id !== projectId && <p role="status" className="text-sm text-[var(--ink-3)]">Loading project…</p>}
       {project?.id === projectId && (
         <Suspense fallback={<p role="status">Loading tasks…</p>}>
-          <TasksView key={project.id} project={project} isCreateOpen={isCreateOpen} setIsCreateOpen={setIsCreateOpen} />
+          <TasksView key={project.id} project={project} refreshProject={refreshProject}
+            isCreateOpen={isCreateOpen} setIsCreateOpen={setIsCreateOpen} />
         </Suspense>
       )}
     </div>

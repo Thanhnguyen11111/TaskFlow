@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import * as cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
+import { WorkspaceRealtime } from './modules/collaboration/workspace-realtime';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -12,6 +13,7 @@ async function bootstrap() {
   const configService = app.get(ConfigService);
   const port = configService.get<number>('PORT') || 5000;
   const corsOrigin = configService.get<string>('CORS_ORIGIN') || 'http://localhost:3000';
+  app.get(WorkspaceRealtime).attach(app.getHttpServer(), corsOrigin);
 
   app.use(cookieParser());
 

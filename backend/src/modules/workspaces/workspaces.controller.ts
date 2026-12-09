@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { CurrentUser, CurrentUserData } from '../../common/decorators/current-user.decorator';
 import { CreateTagDto } from '../tags/dto/create-tag.dto';
 import { CreateProjectDto, CreateWorkspaceDto, InviteMemberDto, JoinWorkspaceDto } from './workspace.dto';
@@ -26,6 +26,16 @@ export class WorkspacesController {
   @Get(':id')
   get(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string) {
     return this.workspaces.get(userId, id);
+  }
+
+  @Get(':id/audit')
+  @Header('Cache-Control', 'private, no-store')
+  listAudit(
+    @CurrentUser('id') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('cursor', new ParseUUIDPipe({ optional: true })) cursor?: string,
+  ) {
+    return this.workspaces.listAudit(userId, id, cursor);
   }
 
   @Post(':id/projects')

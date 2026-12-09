@@ -24,7 +24,7 @@ function ProgressRow({ name, counts }: { name: string; counts: ProgressCounts })
   );
 }
 
-export function ProjectProgress({ workspaceId, projectId }: { workspaceId: string; projectId: string }) {
+export function ProjectProgress({ workspaceId, projectId, revision }: { workspaceId: string; projectId: string; revision: number }) {
   const [progress, setProgress] = useState<ProjectProgressData | null>(null);
   const [error, setError] = useState('');
 
@@ -51,7 +51,7 @@ export function ProjectProgress({ workspaceId, projectId }: { workspaceId: strin
       window.removeEventListener(TASKS_CHANGED, refresh);
       window.removeEventListener('focus', refresh);
     };
-  }, [workspaceId, projectId]);
+  }, [workspaceId, projectId, revision]);
 
   return (
     <section className="jk-card min-w-0 p-4 sm:p-5" aria-labelledby="project-progress-title">

@@ -29,6 +29,7 @@ export interface TaskDetailModalProps {
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
   onTaskUpdated?: (updatedTask: Task) => void;
+  remoteActivityRevision?: number;
 }
 
 export function TaskDetailModal({
@@ -38,6 +39,7 @@ export function TaskDetailModal({
   onEdit,
   onDelete,
   onTaskUpdated,
+  remoteActivityRevision = 0,
 }: TaskDetailModalProps) {
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
@@ -49,8 +51,11 @@ export function TaskDetailModal({
 
   useEffect(() => {
     setSubtasks(task?.subtasks ?? []);
-    setNewSubtaskTitle('');
   }, [task, isOpen]);
+
+  useEffect(() => {
+    setNewSubtaskTitle('');
+  }, [task?.id, isOpen]);
 
   if (!task) return null;
 
@@ -258,7 +263,7 @@ export function TaskDetailModal({
           </form>
         </div>
 
-        {isOpen && <TaskTimeline key={task.id} taskId={task.id} revision={activityRevision} projectTask={!!task.projectId} />}
+        {isOpen && <TaskTimeline key={task.id} taskId={task.id} revision={activityRevision + remoteActivityRevision} projectTask={!!task.projectId} />}
 
         <div className="grid grid-cols-2 gap-4 text-xs font-mono text-[var(--ink-3)] pt-3 border-t border-[var(--edge)]">
           <div className="flex items-center gap-2">
