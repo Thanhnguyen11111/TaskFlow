@@ -6,11 +6,14 @@
     "backend": {
       "root": "backend/",
       "framework": "nestjs",
-      "entrypoint": "dist/main.js",
+      "entrypoint": "vercel.cjs",
       "outputDirectory": ".",
       "installCommand": "npm ci && npm run prisma:generate",
       "buildCommand": "npm run build",
-      "devCommand": "npm run build && npm run start:prod"
+      "devCommand": "npm run build && npm run start:prod",
+      "functions": {
+        "vercel.cjs": { "includeFiles": "backend/node_modules/.prisma/client/libquery_engine-rhel-openssl-3.0.x.so.node" }
+      }
     }
   },
   "rewrites": [
