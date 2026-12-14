@@ -74,16 +74,13 @@ apiClient.interceptors.response.use(
 
 export function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
-    const data = error.response?.data;
-    if (data?.message) {
-      if (Array.isArray(data.message)) {
-        return data.message.join(', ');
-      }
-      return data.message;
+    const data = error.response?.data as { message?: unknown; error?: unknown } | undefined;
+    if (typeof data?.message === 'string' && data.message) return data.message;
+    if (Array.isArray(data?.message)) {
+      const messages = data.message.filter((message): message is string => typeof message === 'string');
+      if (messages.length) return messages.join(', ');
     }
-    if (data?.error) {
-      return data.error;
-    }
+    if (typeof data?.error === 'string' && data.error) return data.error;
     return error.message;
   }
   if (error instanceof Error) {

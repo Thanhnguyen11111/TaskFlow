@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { createAdapter } from '@socket.io/redis-adapter';
@@ -18,6 +18,7 @@ function handshakeError(code: string) {
 
 @Injectable()
 export class WorkspaceRealtime implements OnModuleDestroy {
+  private readonly logger = new Logger(WorkspaceRealtime.name);
   private server?: Server;
   private redis?: { publisher: Redis; subscriber: Redis };
 
@@ -116,13 +117,32 @@ export class WorkspaceRealtime implements OnModuleDestroy {
     const publisher = new Redis(url, { connectTimeout: 1_000 });
     const subscriber = publisher.duplicate();
     this.redis = { publisher, subscriber };
-    for (const client of [publisher, subscriber]) {
-      client.on('error', () => { /* The connection checks only admit clients when Redis is ready. */ });
-      client.on('close', () => server.local.disconnectSockets(true));
-    }
     const project = this.config.get<string>('VERCEL_PROJECT_ID') || 'local';
     const environment = this.config.get<string>('VERCEL_ENV') || 'development';
     const branch = environment === 'preview' ? this.config.get<string>('VERCEL_GIT_COMMIT_REF') || 'preview' : environment;
-    server.adapter(createAdapter(publisher, subscriber, { key: `taskflow:socket:${project}:${branch}`, publishOnSpecificResponseChannel: true }));
+    let adapterAttached = false;
+    let rejectedCredentials = false;
+
+    // The adapter subscribes immediately. Wait until both connections have authenticated.
+    const attachAdapter = () => {
+      if (adapterAttached || !this.redisReady()) return;
+      server.adapter(createAdapter(publisher, subscriber, {
+        key: `taskflow:socket:${project}:${branch}`,
+        publishOnSpecificResponseChannel: true,
+      }));
+      adapterAttached = true;
+    };
+
+    for (const client of [publisher, subscriber]) {
+      client.on('ready', attachAdapter);
+      client.on('error', (error: Error) => {
+        if (rejectedCredentials || !/^(WRONGPASS|NOAUTH)\b/.test(error.message)) return;
+        rejectedCredentials = true;
+        this.logger.warn('Redis rejected authentication. Check REDIS_URL to enable realtime updates.');
+        publisher.disconnect();
+        subscriber.disconnect();
+      });
+      client.on('close', () => server.local.disconnectSockets(true));
+    }
   }
 }
