@@ -6,8 +6,10 @@
     "backend": {
       "root": "backend/",
       "framework": "nestjs",
-      "entrypoint": "vercel.cjs",
-      "installCommand": "npm ci && npm run prisma:generate && npm run build",
+      "entrypoint": "dist/main.js",
+      "outputDirectory": ".",
+      "installCommand": "npm ci && npm run prisma:generate",
+      "buildCommand": "npm run build",
       "devCommand": "npm run build && npm run start:prod"
     }
   },

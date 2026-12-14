@@ -150,15 +150,19 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           DEPLOYMENT_URL: ${{ steps.stage.outputs.url }}
         run: |
-          vercel curl /login --deployment "$DEPLOYMENT_URL" --yes --token "$VERCEL_TOKEN" -- \
-            --fail --silent --show-error --max-time 30 --retry 2 \
-            --output "$RUNNER_TEMP/taskflow-login.html" \
-            --write-out '%{http_code}\n' | grep -Fx 200
+          check_route() {
+            local route="$1" output="$2" status
+            status="$(vercel curl "$DEPLOYMENT_URL$route" --yes --token "$VERCEL_TOKEN" -- \
+              --silent --show-error --max-time 30 --retry 2 \
+              --output "$output" --write-out '%{http_code}\n')"
+            if [[ "$status" != 200 ]]; then
+              printf '::error::Staged route %s returned HTTP %s.\n' "$route" "$status"
+              return 1
+            fi
+          }
 
-          vercel curl /api/docs-json --deployment "$DEPLOYMENT_URL" --yes --token "$VERCEL_TOKEN" -- \
-            --fail --silent --show-error --max-time 30 --retry 2 \
-            --output "$RUNNER_TEMP/taskflow-openapi.json" \
-            --write-out '%{http_code}\n' | grep -Fx 200
+          check_route /login "$RUNNER_TEMP/taskflow-login.html"
+          check_route /api/docs-json "$RUNNER_TEMP/taskflow-openapi.json"
           jq -e '.info.title == "TaskFlow API"' "$RUNNER_TEMP/taskflow-openapi.json"
       - name: Promote the tested deployment
         id: promote
