@@ -1,4 +1,4 @@
-name: TaskFlow CI
+name: TaskFlow CI/CD
 
 on:
   push:
@@ -6,38 +6,174 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: taskflow-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
   backend:
-    name: Backend Build & Unit Tests
+    name: Backend tests and build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: taskflow_ci_root
+          MYSQL_DATABASE: taskflow_ci
+          MYSQL_USER: taskflow_ci
+          MYSQL_PASSWORD: taskflow_ci_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 15
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # These URLs only reach the ephemeral services on this runner.
+      DATABASE_URL: mysql://taskflow_ci:taskflow_ci_password@127.0.0.1:3306/taskflow_ci
+      REDIS_URL: redis://127.0.0.1:6379
+      PORT: 5000
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
         with:
-          node-version: 20
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
-      - run: npx prisma generate
-      - run: npm test
+      - run: npm run prisma:generate
+      - run: npm test -- --runInBand
       - run: npm run build
+      - name: Apply Prisma schema to the CI database
+        run: npm run prisma:push -- --skip-generate
+      - name: Smoke-test the API
+        run: |
+          api_log="$RUNNER_TEMP/taskflow-api.log"
+          node dist/main.js > "$api_log" 2>&1 &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+
+          if ! curl --fail --silent --show-error --max-time 5 \
+              --retry 12 --retry-delay 1 --retry-connrefused \
+              "http://127.0.0.1:$PORT/api/docs-json" \
+              | jq -e '.info.title == "TaskFlow API"'; then
+            cat "$api_log"
+            exit 1
+          fi
 
   frontend:
-    name: Frontend Typecheck & Build
+    name: Frontend typecheck and build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
         with:
-          node-version: 20
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npx tsc --noEmit
+      - run: npm exec -- tsc --noEmit
       - run: npm run build
+
+  deploy:
+    name: Deploy to Vercel production
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: ${{ steps.promote.outputs.url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Install Vercel CLI
+        run: npm install --global vercel@68.9.0
+      - name: Build a staged production deployment
+        id: stage
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          for secret in VERCEL_ORG_ID VERCEL_PROJECT_ID VERCEL_TOKEN; do
+            if [[ -z "${!secret}" ]]; then
+              echo "::error::Add $secret to the GitHub production environment secrets."
+              exit 1
+            fi
+          done
+
+          url="$(vercel deploy --prod --skip-domain --yes --token "$VERCEL_TOKEN")"
+          if [[ ! "$url" =~ ^https://[a-zA-Z0-9.-]+$ ]]; then
+            echo '::error::Vercel did not return a deployment URL.'
+            exit 1
+          fi
+          printf 'url=%s\n' "$url" >> "$GITHUB_OUTPUT"
+      - name: Smoke-test the staged frontend and API
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          DEPLOYMENT_URL: ${{ steps.stage.outputs.url }}
+        run: |
+          vercel curl /login --deployment "$DEPLOYMENT_URL" --yes --token "$VERCEL_TOKEN" -- \
+            --fail --silent --show-error --max-time 30 --retry 2 \
+            --output "$RUNNER_TEMP/taskflow-login.html" \
+            --write-out '%{http_code}\n' | grep -Fx 200
+
+          vercel curl /api/docs-json --deployment "$DEPLOYMENT_URL" --yes --token "$VERCEL_TOKEN" -- \
+            --fail --silent --show-error --max-time 30 --retry 2 \
+            --output "$RUNNER_TEMP/taskflow-openapi.json" \
+            --write-out '%{http_code}\n' | grep -Fx 200
+          jq -e '.info.title == "TaskFlow API"' "$RUNNER_TEMP/taskflow-openapi.json"
+      - name: Promote the tested deployment
+        id: promote
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          DEPLOYMENT_URL: ${{ steps.stage.outputs.url }}
+        run: |
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
+            echo '::notice::A newer commit is on main. Skipping promotion of this deployment.'
+            exit 0
+          fi
+
+          vercel promote "$DEPLOYMENT_URL" --yes --token "$VERCEL_TOKEN"
+          printf 'url=%s\n' "$DEPLOYMENT_URL" >> "$GITHUB_OUTPUT"

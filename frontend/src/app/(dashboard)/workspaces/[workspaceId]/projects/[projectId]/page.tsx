@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, use, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { TasksView } from '../../../../../../features/tasks/tasks-view';
@@ -8,8 +8,9 @@ import { getErrorMessage } from '../../../../../../lib/api-client';
 import { workspaceService } from '../../../../../../services/workspace.service';
 import { ProjectDetail } from '../../../../../../types';
 
-export default function ProjectPage({ params }: { params: { workspaceId: string; projectId: string } }) {
-  return <ProjectPanel key={`${params.workspaceId}/${params.projectId}`} {...params} />;
+export default function ProjectPage({ params }: { params: Promise<{ workspaceId: string; projectId: string }> }) {
+  const ids = use(params);
+  return <ProjectPanel key={`${ids.workspaceId}/${ids.projectId}`} {...ids} />;
 }
 
 function ProjectPanel({ workspaceId, projectId }: { workspaceId: string; projectId: string }) {

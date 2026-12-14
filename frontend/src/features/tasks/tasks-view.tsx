@@ -73,7 +73,7 @@ export function TasksView({
   const [isExporting, setIsExporting] = useState(false);
   const [calendarTasks, setCalendarTasks] = useState<Task[]>([]);
   const request = useRef(0);
-  const liveRefresh = useRef<ReturnType<typeof setTimeout>>();
+  const liveRefresh = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const changedTaskIds = useRef(new Set<string>());
   const refreshAll = useRef(false);
   const router = useRouter();

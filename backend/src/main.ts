@@ -12,15 +12,30 @@ async function bootstrap() {
 
   const configService = app.get(ConfigService);
   const port = configService.get<number>('PORT') || 5000;
-  const corsOrigin = configService.get<string>('CORS_ORIGIN') || 'http://localhost:3000';
-  app.get(WorkspaceRealtime).attach(app.getHttpServer(), corsOrigin);
+  const vercel = configService.get('VERCEL') === '1';
+  if (vercel && configService.get('VERCEL_ENV') !== 'development') {
+    const accessSecret = configService.get<string>('JWT_SECRET');
+    const refreshSecret = configService.get<string>('JWT_REFRESH_SECRET');
+    if (!accessSecret || !refreshSecret || accessSecret.length < 32 || refreshSecret.length < 32
+      || accessSecret === refreshSecret || accessSecret === 'taskflow_super_secret_jwt_key_2026_dev') {
+      throw new Error('Configure separate JWT_SECRET and JWT_REFRESH_SECRET values of at least 32 characters on Vercel.');
+    }
+  }
+  const corsOrigins = [configService.get<string>('CORS_ORIGIN') || 'http://localhost:3000'];
+  if (vercel) {
+    for (const key of ['VERCEL_URL', 'VERCEL_BRANCH_URL', 'VERCEL_PROJECT_PRODUCTION_URL']) {
+      const host = configService.get<string>(key);
+      if (host) corsOrigins.push(`https://${host}`);
+    }
+  }
+  app.get(WorkspaceRealtime).attach(app.getHttpServer(), corsOrigins);
 
   app.use(cookieParser());
 
   app.setGlobalPrefix('api');
 
   app.enableCors({
-    origin: corsOrigin,
+    origin: corsOrigins,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],

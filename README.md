@@ -180,9 +180,46 @@ npm test -- --runInBand
 npm run build
 ```
 
-From `frontend/`, run `npm run build` to check types and compile the production frontend. [GitHub Actions](.github/workflows/ci.yml) runs backend unit tests and builds both apps.
+From `frontend/`, run `npm run build` to check types and compile the production frontend. [GitHub Actions](.github/workflows/ci.yml) runs the backend unit tests, builds both apps, and checks that the backend starts with a temporary MySQL database and Redis instance.
 
 The [Postman collection](postman/TaskFlow_API.postman_collection.json) and [local environment](postman/TaskFlow_Local.postman_environment.json) contain requests for the original API flows. Keep Postman's cookie jar enabled when signing in. For protected requests with a Bearer override, set the request's authorization to **No Auth** so it uses the stored HTTP-only access cookie.
+
+## Deploy to Vercel
+
+Import `Thanhnguyen11111/TaskFlow` with the repository root as the project root. The root `vercel.json` deploys Next.js and NestJS as two Vercel Services on the same domain. `/api/` routes to NestJS, including `/api/socket.io/`, and the frontend uses the same origin for authentication. Keep Vercel's system environment variables enabled. [Vercel Services](https://vercel.com/docs/services) · [Vercel WebSockets](https://vercel.com/docs/functions/websockets)
+
+Set these environment variables in the Vercel project before deploying. Use separate data stores for Preview and Production when enabling both environments.
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | MySQL connection URL reachable from Vercel. Prepare the target schema from `backend/` with `npm ci` and `npm run prisma:push` using that environment's URL. |
+| `REDIS_URL` | Redis TCP URL reachable from Vercel. Use `rediss://` for a TLS endpoint. The same Redis instance carries Dashboard cache, Socket.IO events and BullMQ jobs. Configure `noeviction` for the queue. |
+| `JWT_SECRET`, `JWT_REFRESH_SECRET` | Two independent random secrets of at least 32 characters each. |
+| `APP_PUBLIC_URL`, `CORS_ORIGIN` | Set these to your production origin when using a custom domain. The standard Vercel deployment URLs are detected automatically. |
+| `SMTP_*` | Configure the production SMTP settings to send workspace invitations and task emails. |
+| `OPENAI_API_KEY` | Configure this to enable AI Task Assistant. |
+
+The `task_email` daemon is set to zero instances until SMTP is configured. Once the SMTP and Redis connections are ready, scale it to one instance in the Vercel project. It runs the BullMQ worker separately from the API. [Vercel Daemons](https://vercel.com/docs/daemons)
+
+### Automatic production deployment with GitHub Actions
+
+The [CI/CD workflow](.github/workflows/ci.yml) runs checks for pull requests into `main` and pushes to `main`. After both jobs pass on a push, it builds a staged production deployment on Vercel. It verifies `/login` and the NestJS OpenAPI endpoint, then promotes the tested deployment to the production domains if the commit is still at the tip of `main`. `vercel.json` disables Vercel's direct Git deployments so GitHub Actions controls when the domains move. [Vercel CLI deploy](https://vercel.com/docs/cli/deploy) · [Vercel CLI promote](https://vercel.com/docs/cli/promote)
+
+Set up the deployment once after the Vercel project and its production variables are ready.
+
+1. In GitHub, open **Settings → Environments**, create `production`, and allow deployments from `main`.
+2. From the repository root, run `npx vercel@68.9.0 link` and select the existing `taskflow` project.
+3. In the GitHub `production` environment, add the deployment secrets below.
+
+   | Secret | Value |
+   |---|---|
+   | `VERCEL_TOKEN` | Token from [Vercel Account Settings → Tokens](https://vercel.com/account/settings/tokens) with access to the project. |
+   | `VERCEL_ORG_ID` | `orgId` from `.vercel/project.json` in the linked checkout. |
+   | `VERCEL_PROJECT_ID` | `projectId` from the same file. |
+
+4. Push or merge to `main`, then open **Actions → TaskFlow CI/CD** to check the result. The live address is listed under **Domains** in the Vercel dashboard.
+
+Apply required production schema changes before releasing code that depends on them. The workflow runs `prisma db push` against its disposable CI database. Application variables such as `DATABASE_URL`, `REDIS_URL`, and `JWT_SECRET` are managed in Vercel's Production environment.
 
 ## Architecture and API
 

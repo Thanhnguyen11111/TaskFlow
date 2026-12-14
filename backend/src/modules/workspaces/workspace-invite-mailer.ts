@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { httpUrl, smtpConfig } from '../mail/smtp-config';
+import { appPublicUrl, httpUrl, smtpConfig } from '../mail/smtp-config';
 
 type Delivery = 'sent' | 'not-configured' | 'failed';
 
@@ -18,7 +18,7 @@ export class WorkspaceInviteMailer {
 
   constructor(config: ConfigService) {
     this.smtp = smtpConfig(config);
-    this.linkBase = httpUrl(config.get<string>('APP_PUBLIC_URL'))
+    this.linkBase = appPublicUrl(config)
       ?? httpUrl(config.get<string>('CORS_ORIGIN')) ?? 'http://localhost:3000';
   }
 

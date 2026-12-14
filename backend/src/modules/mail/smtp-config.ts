@@ -11,8 +11,18 @@ export function httpUrl(value?: string): URL | undefined {
   }
 }
 
+export function appPublicUrl(config: ConfigService) {
+  const configuredUrl = httpUrl(config.get<string>('APP_PUBLIC_URL'));
+  if (configuredUrl || config.get('VERCEL') !== '1') return configuredUrl;
+  const defaultHost = config.get<string>('VERCEL_URL');
+  const host = config.get('VERCEL_ENV') === 'preview'
+    ? defaultHost
+    : config.get<string>('VERCEL_PROJECT_PRODUCTION_URL') || defaultHost;
+  return host ? httpUrl(`https://${host}`) : undefined;
+}
+
 export function smtpConfig(config: ConfigService) {
-  const publicUrl = httpUrl(config.get<string>('APP_PUBLIC_URL'));
+  const publicUrl = appPublicUrl(config);
   const from = config.get<string>('SMTP_FROM')?.trim();
   const host = config.get<string>('SMTP_HOST')?.trim();
   const port = Number(config.get<string>('SMTP_PORT') || '587');

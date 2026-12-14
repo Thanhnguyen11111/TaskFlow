@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Copy, FolderKanban, History } from 'lucide-react';
@@ -12,8 +12,9 @@ import { getErrorMessage } from '../../../../lib/api-client';
 import { WorkspaceInvitation, workspaceService } from '../../../../services/workspace.service';
 import { WorkspaceDetail, WorkspaceMember } from '../../../../types';
 
-export default function WorkspacePage({ params }: { params: { workspaceId: string } }) {
-  return <WorkspacePanel key={params.workspaceId} workspaceId={params.workspaceId} />;
+export default function WorkspacePage({ params }: { params: Promise<{ workspaceId: string }> }) {
+  const { workspaceId } = use(params);
+  return <WorkspacePanel key={workspaceId} workspaceId={workspaceId} />;
 }
 
 function WorkspacePanel({ workspaceId }: { workspaceId: string }) {

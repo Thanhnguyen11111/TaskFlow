@@ -1,6 +1,9 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { createAdapter } from '@socket.io/redis-adapter';
 import { isUUID } from 'class-validator';
+import Redis from 'ioredis';
 import { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -16,17 +19,21 @@ function handshakeError(code: string) {
 @Injectable()
 export class WorkspaceRealtime implements OnModuleDestroy {
   private server?: Server;
+  private redis?: { publisher: Redis; subscriber: Redis };
 
-  constructor(private readonly jwt: JwtService, private readonly prisma: PrismaService) {}
+  constructor(private readonly jwt: JwtService, private readonly prisma: PrismaService, private readonly config: ConfigService) {}
 
-  attach(httpServer: HttpServer, origin: string) {
+  attach(httpServer: HttpServer, origins: string[]) {
     const server = new Server(httpServer, {
       path: '/api/socket.io',
       transports: ['websocket'],
-      allowRequest: (request, next) => next(null, !request.headers.origin || request.headers.origin === origin),
+      allowRequest: (request, next) => next(null, !request.headers.origin || origins.includes(request.headers.origin)),
     });
     this.server = server;
+    const distributed = this.config.get('VERCEL') === '1' || this.config.get('SOCKET_REDIS_ADAPTER') === 'true';
+    if (distributed) this.attachRedis(server);
     server.use(async (socket, next) => {
+      if (distributed && !this.redisReady()) return next(handshakeError('TRY_AGAIN'));
       const token = socket.request.headers.cookie?.match(/(?:^|;\s*)access_token=([\w.-]+)/)?.[1];
       let session: { sub: string; exp: number };
       try {
@@ -54,6 +61,7 @@ export class WorkspaceRealtime implements OnModuleDestroy {
     });
     server.on('connection', async (socket) => {
       const { sub, exp, workspaceId } = socket.data as { sub: string; exp: number; workspaceId?: string };
+      if (distributed && !this.redisReady()) return socket.disconnect();
       const ttl = exp * 1000 - Date.now();
       if (ttl <= 0) return socket.disconnect();
       const expiry = setTimeout(() => socket.disconnect(), Math.min(ttl, 2_147_483_647));
@@ -74,22 +82,47 @@ export class WorkspaceRealtime implements OnModuleDestroy {
   }
 
   publishWorkspace(workspaceId: string, projectMetadataChanged: boolean) {
+    if (this.redis && !this.redisReady()) return;
     this.server?.to(workspaceRoom(workspaceId)).emit('workspace:changed', { projectMetadataChanged });
   }
 
   publishTasks(userId: string, workspaceId: string | undefined, projectId: string | null, taskIds: string[]) {
+    if (this.redis && !this.redisReady()) return;
     const room = workspaceId ? workspaceRoom(workspaceId) : personalRoom(userId);
     this.server?.to(room).emit('tasks:changed', { projectId, taskIds });
   }
 
   revoke(workspaceId: string, userId: string) {
+    if (this.redis && !this.redisReady()) return;
     const sockets = this.server?.in(memberRoom(workspaceId, userId));
     sockets?.emit('workspace:revoked');
     sockets?.disconnectSockets();
   }
 
   onModuleDestroy() {
-    this.server?.disconnectSockets(true);
+    this.server?.local.disconnectSockets(true);
     this.server?.engine.close();
+    this.redis?.publisher.disconnect();
+    this.redis?.subscriber.disconnect();
+  }
+
+  private redisReady() {
+    return this.redis?.publisher.status === 'ready' && this.redis.subscriber.status === 'ready';
+  }
+
+  private attachRedis(server: Server) {
+    const url = this.config.get<string>('REDIS_URL');
+    if (!url) return;
+    const publisher = new Redis(url, { connectTimeout: 1_000 });
+    const subscriber = publisher.duplicate();
+    this.redis = { publisher, subscriber };
+    for (const client of [publisher, subscriber]) {
+      client.on('error', () => { /* The connection checks only admit clients when Redis is ready. */ });
+      client.on('close', () => server.local.disconnectSockets(true));
+    }
+    const project = this.config.get<string>('VERCEL_PROJECT_ID') || 'local';
+    const environment = this.config.get<string>('VERCEL_ENV') || 'development';
+    const branch = environment === 'preview' ? this.config.get<string>('VERCEL_GIT_COMMIT_REF') || 'preview' : environment;
+    server.adapter(createAdapter(publisher, subscriber, { key: `taskflow:socket:${project}:${branch}`, publishOnSpecificResponseChannel: true }));
   }
 }

@@ -18,7 +18,7 @@ interface Props {
 
 export function TaskAssistant({ title, description, dueDate, knownSubtasks, remaining, onUseDate, onAddSubtasks }: Props) {
   const panelId = useId();
-  const request = useRef<AbortController>();
+  const request = useRef<AbortController | undefined>(undefined);
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');

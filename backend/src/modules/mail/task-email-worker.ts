@@ -57,6 +57,7 @@ export class TaskEmailWorker implements OnApplicationBootstrap, OnModuleDestroy 
   }
 
   onApplicationBootstrap() {
+    if (this.config.get('VERCEL') === '1' && this.config.get('TASKFLOW_PROCESS') !== 'mail-worker') return;
     const redisUrl = this.config.get<string>('REDIS_URL');
     if (!redisUrl || !this.smtp) {
       this.logger.log('Task email worker is idle until Redis and SMTP are configured');

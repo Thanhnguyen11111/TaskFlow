@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { use, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
@@ -25,8 +25,9 @@ function AuditDetails({ details }: { details: WorkspaceAuditEntry['details'] }) 
   </div>;
 }
 
-export default function WorkspaceAuditPage({ params }: { params: { workspaceId: string } }) {
-  return <AuditLog key={params.workspaceId} workspaceId={params.workspaceId} />;
+export default function WorkspaceAuditPage({ params }: { params: Promise<{ workspaceId: string }> }) {
+  const { workspaceId } = use(params);
+  return <AuditLog key={workspaceId} workspaceId={workspaceId} />;
 }
 
 function AuditLog({ workspaceId }: { workspaceId: string }) {

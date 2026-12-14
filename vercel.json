@@ -1,0 +1,26 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": { "deploymentEnabled": false },
+  "services": {
+    "frontend": { "root": "frontend/", "framework": "nextjs" },
+    "backend": {
+      "root": "backend/",
+      "framework": "nestjs",
+      "entrypoint": "vercel.cjs",
+      "installCommand": "npm ci && npm run prisma:generate && npm run build",
+      "devCommand": "npm run build && npm run start:prod"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "backend" } },
+    { "source": "/(.*)", "destination": { "service": "frontend" } }
+  ],
+  "daemons": {
+    "task_email": {
+      "root": "backend/",
+      "entrypoint": "Dockerfile",
+      "instances": { "iad1": 0 },
+      "resources": { "requests": { "memory": "1Gi" } }
+    }
+  }
+}
