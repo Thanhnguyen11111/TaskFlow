@@ -31,7 +31,7 @@ import { TaskModal } from './task-modal';
 import { TaskDetailModal } from './task-detail-modal';
 import { ConfirmDialog } from '../../components/ui/confirm-dialog';
 import { EmptyState } from '../../components/ui/empty-state';
-import { TaskRowSkeleton } from '../../components/ui/skeleton';
+import { Skeleton, TaskRowSkeleton } from '../../components/ui/skeleton';
 import { Button } from '../../components/ui/button';
 import { useToast } from '../../components/ui/toast';
 import { getErrorMessage, isMissingResource } from '../../lib/api-client';
@@ -113,9 +113,9 @@ export function TasksView({
     setUserTags((tags) => [...tags, tag].sort((a, b) => a.name.localeCompare(b.name)));
   };
 
-  const fetchTasks = useCallback(async (quiet = false) => {
+  const fetchTasks = useCallback(async ({ showLoading = true, showErrors = true } = {}) => {
     const current = ++request.current;
-    if (!quiet) setIsLoading(true);
+    if (showLoading) setIsLoading(true);
     try {
       if (viewMode === 'calendar') {
         const year = month.getFullYear();
@@ -136,15 +136,15 @@ export function TasksView({
       }
       setTasksData(res);
     } catch (error) {
-      if (current === request.current && !quiet) toast.error(getErrorMessage(error));
+      if (current === request.current && showErrors) toast.error(getErrorMessage(error));
     } finally {
       if (current === request.current) setIsLoading(false);
     }
   }, [filters, month, projectId, toast, viewMode]);
 
   useEffect(() => {
-    fetchTasks();
-    const refresh = () => { void fetchTasks(); };
+    void fetchTasks();
+    const refresh = () => { void fetchTasks({ showLoading: false }); };
     window.addEventListener(TASKS_CHANGED, refresh);
     return () => {
       request.current++;
@@ -195,7 +195,7 @@ export function TasksView({
       const refreshDetail = id && (refreshAll.current || changedTaskIds.current.has(id));
       refreshAll.current = false;
       changedTaskIds.current.clear();
-      void latest.fetchTasks(true);
+      void latest.fetchTasks({ showLoading: false, showErrors: false });
       setProgressRevision((value) => value + 1);
       if (!refreshDetail || !id) return;
       const current = ++detailRequest.current;
@@ -291,7 +291,17 @@ export function TasksView({
     if (task.status === newStatus) return;
 
     try {
-      await taskService.updateStatus(task.id, newStatus);
+      const updated = await taskService.updateStatus(task.id, newStatus);
+      if (viewMode === 'board' && latestRefresh.current.fetchTasks === fetchTasks) {
+        setTasksData((current) => current && ({
+          ...current,
+          data: current.data.flatMap((item) => {
+            if (item.id !== updated.id || item.updatedAt > updated.updatedAt) return [item];
+            if (filters.status && updated.status !== filters.status) return [];
+            return [updated];
+          }),
+        }));
+      }
       toast.success(`Moved to ${newStatus.replace('_', ' ')}`);
     } catch (error) {
       toast.error(`Failed to update status: ${getErrorMessage(error)}`);
@@ -486,12 +496,12 @@ export function TasksView({
         />
       ) : viewMode === 'board' ? (
         isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6" role="status" aria-label="Loading board" aria-busy="true">
             {Array.from({ length: 3 }).map((_, i) => (
               <div key={i} className="space-y-3">
-                <div className="h-10 bg-gray-200 animate-pulse rounded-lg" />
-                <div className="h-32 bg-gray-100 animate-pulse rounded-lg" />
-                <div className="h-32 bg-gray-100 animate-pulse rounded-lg" />
+                <Skeleton className="h-10 rounded-lg" />
+                <Skeleton className="h-32 rounded-lg" />
+                <Skeleton className="h-32 rounded-lg" />
               </div>
             ))}
           </div>
